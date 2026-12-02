@@ -42,7 +42,8 @@ function isMobileExperience(): boolean {
 }
 
 function getDefaultFov(): number {
-  return isMobileExperience() ? 90 : 75;
+  if (!isMobileExperience()) return 75;
+  return window.innerWidth > window.innerHeight ? 75 : 90;
 }
 
 export class Engine {

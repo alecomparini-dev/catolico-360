@@ -90,7 +90,7 @@ O roadmap propõe uma conversa por degrau dentro do projeto Católico360: `00 �
 
 ## Degrau 2 — Primeiro ambiente 360° em P0
 
-**Andamento:** concluído para o protótipo atual v0.2.0, usando a imagem sintética do Degrau 1 e FOV inicial de 90° em celular e 75° em desktop, conforme orientação do usuário. Ver [registro dos resultados](degrau-02-resultado.md). A origem sintética da imagem e a ausência de validação em aparelho físico estão registradas como limites do resultado.
+**Andamento:** concluído para o protótipo atual v0.2.0, usando a imagem sintética do Degrau 1 e FOV padrão de 90° em celular no retrato e 75° em paisagem ou desktop, conforme orientação do usuário. Ver [registro dos resultados](degrau-02-resultado.md). A origem sintética da imagem e a ausência de validação em aparelho físico estão registradas como limites do resultado.
 
 **Objetivo:** validar a representação fotográfica em um único ponto de observação.
 
