@@ -22,6 +22,8 @@ html, body, #app {
 
 #viewport canvas {
   display: block;
+  width: 100%;
+  height: 100%;
   cursor: grab;
   touch-action: none;
 }
@@ -82,7 +84,8 @@ html, body, #app {
 .identity h1 span { color: #f1d194; }
 .identity p, .hint { margin: 0; color: #f5f2e7d9; font-size: 12px; line-height: 1.4; text-shadow: 0 1px 8px #000b; }
 .hint { padding-top: 3px; text-align: right; }
-.hint span { color: #f1d194; }
+.hint__desktop > span { color: #f1d194; }
+.hint__mobile { display: none; }
 
 .readouts { display: grid; gap: 3px; min-width: 0; }
 .readouts output { display: block; font-size: 12px; line-height: 1.4; text-shadow: 0 1px 8px #000e; }
@@ -128,6 +131,7 @@ html, body, #app {
   right: 0;
   bottom: calc(100% + 10px);
   width: min(286px, calc(100vw - 44px));
+  max-height: calc(100dvh - 80px);
   display: grid;
   gap: 9px;
   padding: 16px;
@@ -136,6 +140,7 @@ html, body, #app {
   background: #101a20f5;
   box-shadow: 0 10px 28px #0008;
   font-size: 12px;
+  overflow-y: auto;
 }
 
 .settings__panel label { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
@@ -170,7 +175,14 @@ html, body, #app {
 
 @media (max-width: 580px) {
   .overlay { padding-right: max(14px, env(safe-area-inset-right)); padding-left: max(14px, env(safe-area-inset-left)); }
-  .bottom-bar { gap: 9px; }
-  .readouts output { font-size: 10px; }
+  .topbar { display: block; }
+  .identity h1 { font-size: clamp(20px, 6vw, 26px); }
+  .identity p { display: none; }
+  .hint { text-align: left; }
+  .hint__desktop { display: none; }
+  .hint__mobile { display: inline; }
+  .bottom-bar { flex-direction: column; align-items: stretch; gap: 8px; }
+  .settings { align-self: flex-end; }
+  .readouts output { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
   .settings summary { padding: 9px; font-size: 11px; }
 }
