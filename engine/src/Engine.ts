@@ -20,17 +20,34 @@ export interface ViewState {
 }
 
 const MAX_PIXEL_RATIO = 2;
-const IS_MOBILE_DEVICE = window.matchMedia('(pointer: coarse)').matches
-  || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-const DEFAULT_FOV = IS_MOBILE_DEVICE ? 90 : 75;
+const MOBILE_DEVICE_USER_AGENT = /Android|iPhone|iPad|iPod/i;
+const MOBILE_VIEWPORT_MAX_SHORT_SIDE = 600;
+const MOBILE_VIEWPORT_MAX_LONG_SIDE = 1200;
 const MIN_FOV = 45;
 const MAX_FOV = 90;
 const MAX_PITCH = Math.PI / 2 - 0.005;
 const DRAG_RADIANS_PER_PIXEL = 0.003;
 
+function isMobileExperience(): boolean {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const shortSide = Math.min(width, height);
+  const longSide = Math.max(width, height);
+  const phoneSizedViewport = shortSide <= MOBILE_VIEWPORT_MAX_SHORT_SIDE
+    && longSide <= MOBILE_VIEWPORT_MAX_LONG_SIDE;
+
+  return window.matchMedia('(pointer: coarse)').matches
+    || MOBILE_DEVICE_USER_AGENT.test(navigator.userAgent)
+    || phoneSizedViewport;
+}
+
+function getDefaultFov(): number {
+  return isMobileExperience() ? 90 : 75;
+}
+
 export class Engine {
   private readonly renderer: WebGLRenderer;
-  private readonly camera = new PerspectiveCamera(DEFAULT_FOV, 1, 0.1, 100);
+  private readonly camera = new PerspectiveCamera(getDefaultFov(), 1, 0.1, 100);
   private readonly resources = new ResourceScope();
   private readonly fpsMeter = new FpsMeter();
   private readonly panorama: P0Panorama;
@@ -41,6 +58,7 @@ export class Engine {
   private activePointer: number | null = null;
   private lastPointerX = 0;
   private lastPointerY = 0;
+  private followsDeviceDefaultFov = true;
   private running = false;
   private disposed = false;
 
@@ -88,6 +106,12 @@ export class Engine {
 
   setFov(value: number): void {
     if (!Number.isFinite(value)) return;
+    this.followsDeviceDefaultFov = false;
+    this.updateFov(value);
+  }
+
+  private updateFov(value: number): void {
+    if (!Number.isFinite(value)) return;
     this.camera.fov = Math.max(MIN_FOV, Math.min(MAX_FOV, value));
     this.camera.updateProjectionMatrix();
     this.panorama.viewChanged();
@@ -107,7 +131,8 @@ export class Engine {
   resetView(): void {
     this.yaw = 0;
     this.pitch = 0;
-    this.setFov(DEFAULT_FOV);
+    this.followsDeviceDefaultFov = true;
+    this.updateFov(getDefaultFov());
     this.applyView();
   }
 
@@ -139,6 +164,10 @@ export class Engine {
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
     this.renderer.setSize(width, height, false);
+    if (this.followsDeviceDefaultFov) {
+      const defaultFov = getDefaultFov();
+      if (this.camera.fov !== defaultFov) this.updateFov(defaultFov);
+    }
     this.panorama.viewChanged();
   };
 
