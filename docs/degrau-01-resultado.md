@@ -13,7 +13,7 @@
 - **Problemas visuais e de controle:** nenhum erro visível ou de console no teste de desktop. Controles de navegação não pertencem a este degrau. A qualidade da imagem 360° ainda não foi testada dentro da cena.
 - **Hipóteses testadas e resultado:** Vite, TypeScript e Three.js compilaram; a cena renderizou; o renderer atualizou a resolução para 844 × 390 px ao redimensionar. O limite inicial de densidade de pixels é 2×; ainda precisa ser avaliado em aparelho.
 - **Decisões aprovadas:** usar Vite e Three.js para a fundação. TypeScript e isolamento em `engine/` seguem a proposta técnica apresentada.
-- **Pendências:** testar em navegador móvel real; registrar sistema, navegador e FPS; verificar um contêiner WebView quando disponível; conferir desmontagem e retomada nesse ambiente; avaliar a imagem gerada no Degrau 2.
+- **Pendências:** testar em navegador móvel real; registrar sistema, navegador e FPS; verificar um contêiner WebView quando disponível; conferir desmontagem e retomada nesse ambiente; avaliar a imagem gerada no Degrau 2. A tentativa de abrir a prévia pelo IP da rede foi recusada pela política de segurança do navegador após a permissão ser negada; esse acesso não foi validado. A prévia foi mantida apenas no endereço local do computador.
 - **Critério de saída atendido?** Ainda não. Falta a validação móvel prevista no plano e a avaliação do usuário.
 - **Próximo degrau:** primeiro ambiente 360° em P0, após aprovar o Degrau 1.
 
