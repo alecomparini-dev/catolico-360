@@ -1,4 +1,4 @@
-const ANGULAR_SPEED_RADIANS_PER_SECOND = 1.8;
+const ANGULAR_SPEED_RADIANS_PER_SECOND = 1.1;
 
 /** Para cima é y negativo na tela e inclinação positiva na câmera. */
 export function cameraRotationDelta(x: number, y: number, seconds: number, sensitivity: number): { yaw: number; pitch: number } {

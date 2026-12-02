@@ -2,7 +2,7 @@
 
 **Data:** 02/12/2026  
 **Versão:** v0.4.0  
-**Estado:** implementado e testado no navegador integrado em viewports horizontais simuladas; aguardando teste em aparelho e avaliação do usuário.
+**Estado:** implementado e testado no navegador integrado em viewports horizontais simuladas; velocidade do joystick aprovada pelo usuário; teste em aparelho pendente.
 
 ## Implementação
 
@@ -19,11 +19,12 @@
 - Um arraste no joystick alterou o rumo; ao apontar para fora do cone, o botão ficou desabilitado e exibiu a orientação necessária. Depois de restaurar a vista, o botão navegou de P0 para P1. Ao apontar P1 para 180°, navegou de volta para P0.
 - Em **390 × 844 px**, o aviso para girar o celular apareceu sobre o tour. O indicador mostrou cerca de **60 FPS**, seis chamadas de desenho, uma geometria e seis texturas no navegador e computador usados. Esses números não representam desempenho em aparelho físico.
 - Após o usuário identificar o eixo vertical invertido, o sinal foi corrigido: mover o joystick para cima aumenta a inclinação da câmera; para baixo a reduz. O teste automatizado fixa os dois sentidos.
+- Após ajustes sucessivos, o usuário aprovou a velocidade angular máxima de **1,1 rad/s** com sensibilidade 1,0, cerca de **39% abaixo** dos 1,8 rad/s iniciais.
 
 ## Pendências para o critério de saída
 
 - Testar **dois toques físicos simultâneos** no celular: manter o joystick ativo enquanto pressiona o botão; soltar cada dedo em ordens diferentes; cancelar um toque; tocar fora dos controles; verificar atraso e toques perdidos. O teste automatizado de IDs distintos do joystick não substitui esse uso real.
-- Ajustar tamanho, posição, velocidade de rotação e cone de 40° com pessoas e aparelhos diferentes, inclusive áreas seguras e gestos do sistema.
+- Validar tamanho, posição, velocidade de rotação aprovada e cone de 40° com pessoas e aparelhos diferentes, inclusive áreas seguras e gestos do sistema.
 - Repetir os testes em navegador móvel real e, quando houver contêiner, em WebView. Os panoramas P0/P1 continuam sintéticos e a rota ainda atravessa a mesa do altar.
 
-**Critério de saída:** ainda não declarado atendido. A implementação está pronta para avaliação em celular horizontal.
+**Critério de saída:** ainda não declarado atendido. A implementação está pronta para teste em celular horizontal.
