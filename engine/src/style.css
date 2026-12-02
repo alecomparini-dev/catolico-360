@@ -85,6 +85,7 @@ html, body, #app {
   text-shadow: 0 2px 12px #0009;
 }
 
+.identity h1 b { margin-right: 0.18em; }
 .identity h1 span { color: #f1d194; }
 .identity p, .hint { margin: 0; color: #f5f2e7d9; font-size: 12px; line-height: 1.4; text-shadow: 0 1px 8px #000b; }
 .hint { padding-top: 3px; text-align: right; }
@@ -112,7 +113,9 @@ html, body, #app {
   font-weight: 700;
   cursor: pointer;
 }
-.route button:disabled { opacity: 0.65; cursor: wait; }
+.route button:disabled { opacity: 0.6; cursor: not-allowed; }
+.route--available button { background: #87602f; box-shadow: 0 0 0 3px #f1d19435, 0 4px 22px #0008; }
+.route__icon, .joystick, .rotate-prompt { display: none; }
 
 .settings {
   position: relative;
@@ -214,4 +217,153 @@ html, body, #app {
   .bottom-bar { gap: 5px 9px; }
   .readouts output { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
   .settings summary { padding: 9px; font-size: 11px; }
+}
+
+/* No celular, cada controle captura somente o seu próprio ponteiro. */
+.mobile-experience #viewport canvas { cursor: default; }
+.mobile-experience .overlay {
+  padding: 10px max(15px, env(safe-area-inset-right)) 10px max(15px, env(safe-area-inset-left));
+}
+.mobile-experience .topbar {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  display: block;
+  max-width: calc(100% - 160px);
+}
+.mobile-experience .identity h1 { margin: 2px 0; font-size: clamp(18px, 3vw, 25px); }
+.mobile-experience .identity p, .mobile-experience .hint { display: none; }
+.mobile-experience .bottom-bar { display: contents; }
+.mobile-experience .joystick {
+  position: fixed;
+  z-index: 2;
+  bottom: calc(30px + env(safe-area-inset-bottom));
+  left: calc(18px + env(safe-area-inset-left));
+  display: block;
+  width: clamp(88px, 28vh, 116px);
+  height: clamp(88px, 28vh, 116px);
+  border: 2px solid #f1d194b5;
+  border-radius: 50%;
+  background: #12242abf;
+  box-shadow: 0 2px 18px #0009, inset 0 0 0 9px #ffffff0e;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+.mobile-experience .joystick--active { border-color: #ffe6b0; background: #1e373dd9; }
+.mobile-experience .joystick__cross {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  color: #f1d19466;
+  font-size: 36px;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+}
+.mobile-experience .joystick__thumb {
+  position: absolute;
+  top: calc(50% - 19px);
+  left: calc(50% - 19px);
+  width: 38px;
+  height: 38px;
+  border: 2px solid #ffe6b0;
+  border-radius: 50%;
+  background: #af8244;
+  box-shadow: 0 2px 7px #0009;
+  pointer-events: none;
+}
+.mobile-experience .joystick__caption {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-align: center;
+  text-shadow: 0 1px 8px #000;
+}
+.mobile-experience .route {
+  position: fixed;
+  right: calc(18px + env(safe-area-inset-right));
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  z-index: 2;
+  width: clamp(98px, 28vh, 116px);
+}
+.mobile-experience .route p {
+  display: block;
+  min-height: 28px;
+  margin-bottom: 7px;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.mobile-experience .route button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 1;
+  padding: 7px;
+  border-width: 2px;
+  border-radius: 50%;
+  font-size: 11px;
+  line-height: 1.15;
+  touch-action: none;
+  user-select: none;
+}
+.mobile-experience .route__icon { display: block; font-size: 30px; line-height: 1; }
+.mobile-experience .readouts {
+  position: fixed;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 1;
+  width: calc(100% - 300px);
+  max-width: 560px;
+  gap: 1px;
+  text-align: center;
+  transform: translateX(-50%);
+}
+.mobile-experience .readouts output {
+  overflow: visible;
+  font-size: 10px;
+  line-height: 1.25;
+  text-overflow: clip;
+  white-space: normal;
+}
+.mobile-experience .settings {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 3;
+}
+.mobile-experience .settings__panel {
+  top: calc(100% + 7px);
+  bottom: auto;
+  max-height: calc(100dvh - 65px);
+}
+
+.rotate-prompt {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px;
+  background: #0d1824;
+  color: #f8f6f0;
+  text-align: center;
+}
+.rotate-prompt__icon { color: #f1d194; font-size: 64px; line-height: 1; }
+.rotate-prompt strong { font-size: 26px; }
+.rotate-prompt span:last-child { max-width: 280px; font-size: 15px; line-height: 1.4; }
+
+@media (orientation: portrait) {
+  .mobile-experience .rotate-prompt { display: flex; }
 }

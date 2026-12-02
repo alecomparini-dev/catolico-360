@@ -29,3 +29,10 @@ Nenhum degrau de implementação foi concluído nesta data.
 - Criado o mapa de pontos e ligações dirigidas com rumo global, posição relativa esquemática e troca direta de ida e volta.
 - A prévia do destino é carregada antes da troca; as texturas do ponto anterior são liberadas após a chegada.
 - Build e navegação nos dois sentidos verificados no navegador integrado, inclusive em 844 × 390 px. A avaliação do usuário e o teste em celular real continuam pendentes.
+
+## 02/12/2026 — Controles virtuais v0.4.0 em validação
+
+- Adicionados joystick esquerdo para olhar e botão direito para caminhar, com captura independente de ponteiros e limpeza ao soltar ou cancelar.
+- A ligação só pode ser acionada quando a câmera aponta para o rumo de saída dentro de um cone provisório de 40°; a interface indica quando há caminho e para onde olhar quando não há.
+- Adicionado aviso de orientação horizontal em viewport móvel vertical e reorganizados os indicadores e ajustes em paisagem.
+- Testes de regra de rota e ciclo do joystick passaram; ida e volta, layouts horizontais e aviso de retrato foram observados no navegador integrado. Multitouch em aparelho físico permanece pendente.

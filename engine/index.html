@@ -4,20 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0d1119" />
-    <title>Católico360 Engine — P0 ↔ P1 · Degrau 3</title>
+    <title>Católico360 Engine — Controles virtuais · Degrau 4</title>
   </head>
   <body>
     <main id="app">
-      <div id="viewport" aria-label="Panorama 360 graus da capela de teste. Arraste para olhar ao redor."></div>
+      <div id="viewport" aria-label="Panorama 360 graus da capela de teste."></div>
       <div class="overlay">
         <header class="topbar">
           <div class="identity">
-            <span class="identity__eyebrow">Católico360 Engine · Degrau 03</span>
+            <span class="identity__eyebrow">Católico360 Engine · Degrau 04</span>
             <h1><b id="point-id">P0</b> <span id="point-name">Nave da capela</span></h1>
             <p id="point-description">Vista da nave em direção ao altar</p>
           </div>
-          <p class="hint"><span class="hint__desktop">Arraste para olhar ao redor <span>·</span> Use a roda do mouse para ajustar o campo de visão</span><span class="hint__mobile">Deslize para olhar ao redor</span></p>
+          <p class="hint"><span class="hint__desktop">Arraste para olhar ao redor <span>·</span> Use a roda do mouse para ajustar o campo de visão</span><span class="hint__mobile">Joystick: olhar · Botão: caminhar</span></p>
         </header>
+        <div id="joystick" class="joystick" role="group" aria-label="Joystick da câmera. Mova para olhar ao redor.">
+          <span class="joystick__cross" aria-hidden="true">+</span>
+          <span id="joystick-thumb" class="joystick__thumb" aria-hidden="true"></span>
+          <span class="joystick__caption" aria-hidden="true">CÂMERA</span>
+        </div>
         <footer class="bottom-bar">
           <div class="readouts">
             <output id="direction" class="direction" aria-label="Orientação da câmera">P0 · rumo 000° (0° = altar) · inclinação +0°</output>
@@ -25,8 +30,8 @@
             <output id="metrics" class="metrics" aria-label="Métricas de desempenho">Preparando cena…</output>
           </div>
           <nav class="route" aria-label="Ligação entre pontos">
-            <p id="route-info">P0 → P1 · saída 000° · chegada 000°</p>
-            <button id="travel" type="button" disabled>Ir para P1</button>
+            <p id="route-info" role="status" aria-live="polite">Preparando P0…</p>
+            <button id="travel" type="button" disabled><span class="route__icon" aria-hidden="true">↑</span><span id="travel-label">Aguarde</span></button>
           </nav>
           <details class="settings">
             <summary>Ajustes do teste</summary>
@@ -44,6 +49,11 @@
             </div>
           </details>
         </footer>
+      </div>
+      <div class="rotate-prompt" role="status">
+        <span class="rotate-prompt__icon" aria-hidden="true">↻</span>
+        <strong>Gire o celular</strong>
+        <span>O tour e os controles funcionam na horizontal.</span>
       </div>
       <div id="error" class="error" role="alert" hidden></div>
     </main>
