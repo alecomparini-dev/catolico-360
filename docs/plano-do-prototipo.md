@@ -67,7 +67,7 @@ O roadmap propõe uma conversa por degrau dentro do projeto Católico360: `00 �
 
 ## Degrau 1 — Fundação da engine
 
-**Andamento:** implementação v0.1.0 em validação. Ver [proposta aprovada](degrau-01-proposta.md) e [registro dos resultados](degrau-01-resultado.md). O critério de saída ainda não foi declarado atendido.
+**Andamento:** implementação v0.1.0 incorporada à `develop`. Ver [proposta aprovada](degrau-01-proposta.md) e [registro dos resultados](degrau-01-resultado.md). O critério de saída ainda não foi declarado atendido; o usuário autorizou iniciar o Degrau 2 com as pendências móveis abertas.
 
 **Objetivo:** criar a base da engine de tours virtuais, isolada do restante do aplicativo Católico360. Nome de trabalho do projeto: **Católico360 Engine**. A conversa propôs começar em **v0.1.0**.
 
@@ -89,6 +89,8 @@ O roadmap propõe uma conversa por degrau dentro do projeto Católico360: `00 �
 **Não incluir agora:** panorama, avatar, caminhada ou construção do aplicativo Flutter completo.
 
 ## Degrau 2 — Primeiro ambiente 360° em P0
+
+**Andamento:** protótipo v0.2.0 navegável com a imagem sintética do Degrau 1. Ver [registro dos resultados](degrau-02-resultado.md). Captura fotográfica real e validação em celular ainda pendentes.
 
 **Objetivo:** validar a representação fotográfica em um único ponto de observação.
 

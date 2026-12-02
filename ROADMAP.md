@@ -4,8 +4,8 @@ O plano completo, com os **11 degraus**, tarefas, testes, critérios de saída e
 
 | Degrau | Nome | Estado |
 | --- | --- | --- |
-| 1 | Fundação da engine | Em validação: build e navegador desktop verificados; celular e WebView pendentes |
-| 2 | Primeiro ambiente 360° | Não iniciado |
+| 1 | Fundação da engine | Base incorporada à `develop`; celular e WebView ainda pendentes |
+| 2 | Primeiro ambiente 360° | P0 sintético navegável em validação; captura real e celular pendentes |
 | 3 | Conexão entre P0 e P1 | Não iniciado |
 | 4 | Controles virtuais | Não iniciado |
 | 5 | Caminhada contínua | Não iniciado |
@@ -19,3 +19,4 @@ O plano completo, com os **11 degraus**, tarefas, testes, critérios de saída e
 Atualize esta tabela somente quando houver resultado testado e registrado. O texto original da conversa foi preservado em [`docs/fontes/roadmap-original.txt`](docs/fontes/roadmap-original.txt).
 
 O [registro do Degrau 1](docs/degrau-01-resultado.md) separa o que foi testado do que ainda precisa de verificação.
+O [registro do Degrau 2](docs/degrau-02-resultado.md) documenta o experimento com o panorama sintético, os testes locais e as pendências para o critério de saída.

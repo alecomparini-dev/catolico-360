@@ -1,33 +1,72 @@
 import './style.css';
-import { Engine, type EngineMetrics } from './Engine';
+import { Engine, type EngineMetrics, type ViewState } from './Engine';
+import type { LoadMode, PanoramaProgress } from './P0Panorama';
 
-const viewport = document.querySelector<HTMLElement>('#viewport');
-const metrics = document.querySelector<HTMLOutputElement>('#metrics');
-const error = document.querySelector<HTMLElement>('#error');
-
-if (!viewport || !metrics || !error) {
-  throw new Error('A página da engine está incompleta.');
+function required<T extends HTMLElement>(selector: string): T {
+  const element = document.querySelector<T>(selector);
+  if (!element) throw new Error(`A página da engine está incompleta: ${selector}`);
+  return element;
 }
 
-const viewportElement = viewport;
-const metricsElement = metrics;
-const errorElement = error;
+const viewport = required<HTMLElement>('#viewport');
+const metrics = required<HTMLOutputElement>('#metrics');
+const quality = required<HTMLOutputElement>('#quality');
+const direction = required<HTMLOutputElement>('#direction');
+const error = required<HTMLElement>('#error');
+const fov = required<HTMLInputElement>('#fov');
+const fovValue = required<HTMLOutputElement>('#fov-value');
+const sensitivity = required<HTMLInputElement>('#sensitivity');
+const sensitivityValue = required<HTMLOutputElement>('#sensitivity-value');
+const loadMode = required<HTMLSelectElement>('#load-mode');
+const resetView = required<HTMLButtonElement>('#reset-view');
 let engine: Engine | null = null;
 
 function showMetrics(value: EngineMetrics): void {
-  metricsElement.textContent = `${value.fps.toFixed(0)} FPS · ${value.drawingWidth} × ${value.drawingHeight} px · ${value.drawCalls} draw call · ${value.geometries} geometria · ${value.textures} textura`;
+  metrics.textContent = `${value.fps.toFixed(0)} FPS · ${value.drawingWidth} × ${value.drawingHeight} px · ${value.drawCalls} chamadas · ${value.geometries} geometria · ${value.textures} texturas`;
+}
+
+function showProgress(value: PanoramaProgress): void {
+  if (!value.previewReady) {
+    quality.textContent = 'Carregando prévia do P0…';
+    return;
+  }
+  const bytes = Math.round(value.loadedBytes / 1024);
+  const warning = value.failedFaces > 0 ? ` · ${value.failedFaces} face(s) sem refinamento` : '';
+  quality.textContent = `Prévia ${Math.round(value.previewMs ?? 0)} ms · alta resolução ${value.fullFaces}/6 faces · ${bytes} KiB de arquivos${warning}`;
+}
+
+function showView(value: ViewState): void {
+  fov.value = String(Math.round(value.fov));
+  fovValue.value = `${Math.round(value.fov)}°`;
+  sensitivity.value = String(value.sensitivity);
+  sensitivityValue.value = `${value.sensitivity.toFixed(1)}×`;
+  const heading = Math.round(value.heading) % 360;
+  const pitch = Math.round(value.pitch);
+  direction.textContent = `P0 · ${String(heading).padStart(3, '0')}° em relação ao altar · inclinação ${pitch >= 0 ? '+' : ''}${pitch}°`;
 }
 
 function mount(): void {
   try {
-    engine = new Engine(viewportElement, showMetrics);
+    engine = new Engine(viewport, showMetrics, showProgress, showView);
+    engine.setLoadMode(loadMode.value as LoadMode);
+    engine.setSensitivity(Number(sensitivity.value));
+    engine.setFov(Number(fov.value));
     engine.start();
-    errorElement.hidden = true;
+    error.hidden = true;
+    const mountedEngine = engine;
+    void mountedEngine.loadPanorama().catch((cause: unknown) => {
+      if (mountedEngine.isDisposed) return;
+      console.error('Falha ao carregar P0:', cause);
+      error.textContent = 'Não foi possível carregar o panorama P0. Recarregue a página para tentar novamente.';
+      error.hidden = false;
+    });
   } catch (cause) {
     console.error('Falha ao iniciar a Católico360 Engine:', cause);
-    errorElement.textContent = 'Não foi possível iniciar a cena 3D. Verifique se este navegador oferece WebGL 2.';
-    errorElement.hidden = false;
-    metricsElement.textContent = 'Cena indisponível';
+    engine?.dispose();
+    engine = null;
+    error.textContent = 'Não foi possível iniciar a cena 3D. Verifique se este navegador oferece WebGL 2.';
+    error.hidden = false;
+    metrics.textContent = 'Cena indisponível';
   }
 }
 
@@ -40,6 +79,16 @@ function onPageShow(event: PageTransitionEvent): void {
   if (event.persisted && !engine) mount();
 }
 
+const onFovInput = () => engine?.setFov(Number(fov.value));
+const onSensitivityInput = () => engine?.setSensitivity(Number(sensitivity.value));
+const onLoadModeChange = () => engine?.setLoadMode(loadMode.value as LoadMode);
+const onResetView = () => engine?.resetView();
+
+fov.addEventListener('input', onFovInput);
+sensitivity.addEventListener('input', onSensitivityInput);
+loadMode.addEventListener('change', onLoadModeChange);
+resetView.addEventListener('click', onResetView);
+
 mount();
 window.addEventListener('pagehide', unmount);
 window.addEventListener('pageshow', onPageShow);
@@ -49,5 +98,9 @@ if (import.meta.hot) {
     unmount();
     window.removeEventListener('pagehide', unmount);
     window.removeEventListener('pageshow', onPageShow);
+    fov.removeEventListener('input', onFovInput);
+    sensitivity.removeEventListener('input', onSensitivityInput);
+    loadMode.removeEventListener('change', onLoadModeChange);
+    resetView.removeEventListener('click', onResetView);
   });
 }

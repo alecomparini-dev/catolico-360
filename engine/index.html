@@ -3,19 +3,43 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#071421" />
-    <title>Católico360 Engine — Degrau 1</title>
+    <meta name="theme-color" content="#0d1119" />
+    <title>Católico360 Engine — P0 · Degrau 2</title>
   </head>
   <body>
     <main id="app">
-      <div id="viewport" aria-label="Cena de teste da Católico360 Engine"></div>
+      <div id="viewport" aria-label="Panorama 360 graus da capela de teste. Arraste para olhar ao redor."></div>
       <div class="overlay">
-        <div class="identity">
-          <span class="identity__eyebrow">Protótipo · Degrau 01</span>
-          <h1>Católico360 <span>Engine</span></h1>
-          <p>Fundação gráfica em funcionamento</p>
-        </div>
-        <output id="metrics" class="metrics" aria-label="Métricas de desempenho">Preparando cena…</output>
+        <header class="topbar">
+          <div class="identity">
+            <span class="identity__eyebrow">Católico360 Engine · Degrau 02</span>
+            <h1>P0 <span>Capela experimental</span></h1>
+            <p>Panorama sintético para validar a navegação 360°</p>
+          </div>
+          <p class="hint">Arraste para olhar ao redor <span>·</span> Use a roda do mouse para ajustar o campo de visão</p>
+        </header>
+        <footer class="bottom-bar">
+          <div class="readouts">
+            <output id="direction" class="direction" aria-label="Orientação da câmera">P0 · 000° em relação ao altar · inclinação +0°</output>
+            <output id="quality" class="quality" aria-label="Carregamento do panorama">Carregando prévia do P0…</output>
+            <output id="metrics" class="metrics" aria-label="Métricas de desempenho">Preparando cena…</output>
+          </div>
+          <details class="settings">
+            <summary>Ajustes do teste</summary>
+            <div class="settings__panel">
+              <label for="fov">Campo de visão <output id="fov-value" for="fov">65°</output></label>
+              <input id="fov" type="range" min="45" max="90" step="1" value="65" />
+              <label for="sensitivity">Sensibilidade <output id="sensitivity-value" for="sensitivity">1.0×</output></label>
+              <input id="sensitivity" type="range" min="0.5" max="2" step="0.1" value="1" />
+              <label for="load-mode">Refinamento das faces</label>
+              <select id="load-mode">
+                <option value="visible">Conforme o campo de visão</option>
+                <option value="all">Todas as faces</option>
+              </select>
+              <button id="reset-view" type="button">Voltar ao altar</button>
+            </div>
+          </details>
+        </footer>
       </div>
       <div id="error" class="error" role="alert" hidden></div>
     </main>
