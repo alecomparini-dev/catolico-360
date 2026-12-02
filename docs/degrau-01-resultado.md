@@ -4,7 +4,7 @@
 
 **Versão em desenvolvimento:** v0.1.0
 
-**Estado:** em validação; ainda não aprovado como concluído.
+**Estado:** base incorporada à `develop`; validação móvel e WebView ainda pendentes. O usuário autorizou iniciar o Degrau 2 usando a imagem criada aqui.
 
 - **Objetivo demonstrado:** projeto web independente executa uma cena Three.js em tela cheia, com animação, ajuste de tamanho e indicador de desempenho.
 - **Arquivos e recursos criados:** código e lockfile em `engine/`; panorama sintético experimental em [`engine/assets/panoramas/`](../engine/assets/panoramas/README.md), reservado para o Degrau 2.

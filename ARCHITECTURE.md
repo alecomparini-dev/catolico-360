@@ -33,4 +33,12 @@ Para cada mudança, adicionar aqui a data, o degrau, a decisão, a evidência do
 - **Decisão aprovada pelo usuário:** usar Vite com Three.js. A implementação usa TypeScript sem framework de interface e fica em `engine/`, independente dos demais pilares do aplicativo.
 - **Evidência inicial:** `npm run build` passou; a cena abriu no navegador integrado no macOS e reagiu ao redimensionamento. Ver [registro dos testes](docs/degrau-01-resultado.md).
 - **Impacto:** o build gera arquivos estáticos com caminhos relativos para preparar o teste em WebView; o código da engine possui ciclo de vida e propriedade explícita dos recursos gráficos.
-- **Ainda pendente:** confirmar qualidade e desempenho em navegador móvel e WebView. A imagem 360° sintética será avaliada no Degrau 2.
+- **Ainda pendente:** confirmar qualidade e desempenho em navegador móvel e WebView. A imagem 360° sintética foi avaliada inicialmente no Degrau 2.
+
+### 02/12/2026 — Degrau 2: experimento de Main Cubemap em P0
+
+- **Abordagem provisória:** converter o panorama sintético 2:1 em seis faces WebP independentes. Carregar primeiro seis prévias de 128 px e depois até duas faces visíveis de 512 px por vez. A opção de carregar todas as faces permite comparação.
+- **Orientação:** altar no rumo 0° e centro de `nz`; porta traseira no rumo 180°; horizonte sem correção. Esses dados se referem à imagem sintética e serão revistos com uma captura real.
+- **Evidência inicial:** [registro do Degrau 2](docs/degrau-02-resultado.md). O build passou e a navegação foi observada no navegador integrado em desktop e viewport horizontal simulada.
+- **Impacto:** as seis faces possuem texturas substituíveis de forma independente e são liberadas pelo `ResourceScope`. A estratégia de carregamento e os tamanhos **ainda não são decisões finais** para as capturas reais ou para o celular.
+- **Correção solicitada pelo usuário:** FOV vertical inicial de 90° em celular e 75° em navegador desktop. O comando de retorno ao altar recupera o valor padrão do dispositivo.

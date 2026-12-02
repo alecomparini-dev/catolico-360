@@ -1,6 +1,6 @@
 # Degrau 1 — Proposta para a fundação da engine
 
-**Estado em 02/12/2026:** a opção A foi aprovada pelo usuário e está em implementação. Os resultados dos testes estão em [degrau-01-resultado.md](degrau-01-resultado.md).
+**Estado em 02/12/2026:** a opção A foi aprovada pelo usuário e a base foi incorporada à `develop`. Os resultados dos testes e as pendências estão em [degrau-01-resultado.md](degrau-01-resultado.md).
 
 O objetivo deste degrau é entregar a **Católico360 Engine v0.1.0** como projeto web independente, com uma cena Three.js simples em tela cheia, observação de FPS e ciclo de vida explícito. Panorama, avatar, caminhada e aplicativo Flutter ficam para os degraus previstos no [plano do protótipo](plano-do-prototipo.md).
 
