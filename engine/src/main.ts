@@ -50,7 +50,6 @@ function mount(): void {
     engine = new Engine(viewport, showMetrics, showProgress, showView);
     engine.setLoadMode(loadMode.value as LoadMode);
     engine.setSensitivity(Number(sensitivity.value));
-    engine.setFov(Number(fov.value));
     engine.start();
     error.hidden = true;
     const mountedEngine = engine;

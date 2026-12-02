@@ -41,3 +41,4 @@ Para cada mudança, adicionar aqui a data, o degrau, a decisão, a evidência do
 - **Orientação:** altar no rumo 0° e centro de `nz`; porta traseira no rumo 180°; horizonte sem correção. Esses dados se referem à imagem sintética e serão revistos com uma captura real.
 - **Evidência inicial:** [registro do Degrau 2](docs/degrau-02-resultado.md). O build passou e a navegação foi observada no navegador integrado em desktop e viewport horizontal simulada.
 - **Impacto:** as seis faces possuem texturas substituíveis de forma independente e são liberadas pelo `ResourceScope`. A estratégia de carregamento e os tamanhos **ainda não são decisões finais** para as capturas reais ou para o celular.
+- **Correção solicitada pelo usuário:** FOV vertical inicial de 90° em celular e 75° em navegador desktop. O comando de retorno ao altar recupera o valor padrão do dispositivo.

@@ -20,7 +20,9 @@ export interface ViewState {
 }
 
 const MAX_PIXEL_RATIO = 2;
-const DEFAULT_FOV = 65;
+const IS_MOBILE_DEVICE = window.matchMedia('(pointer: coarse)').matches
+  || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const DEFAULT_FOV = IS_MOBILE_DEVICE ? 90 : 75;
 const MIN_FOV = 45;
 const MAX_FOV = 90;
 const MAX_PITCH = Math.PI / 2 - 0.005;

@@ -16,8 +16,9 @@ Nenhum degrau de implementação foi concluído nesta data.
 - Gerado um panorama sintético 360° para teste posterior no Degrau 2, sem incluí-lo no build atual.
 - Build e abertura no navegador desktop verificados; teste em aparelho móvel e WebView ainda pendente.
 
-## 02/12/2026 — P0 em 360° v0.2.0 em validação
+## 02/12/2026 — P0 em 360° v0.2.0
 
 - Convertido o panorama sintético do Degrau 1 em um Main Cubemap de seis faces WebP, com prévia e resolução completa.
 - Implementados olhar por mouse/toque, ajuste de FOV e sensibilidade, orientação inicial e refinamento de faces conforme o campo de visão.
 - Verificados build, navegação e indicador no navegador integrado em desktop e viewport horizontal simulada. A captura fotográfica real e o teste em celular continuam pendentes.
+- Ajustado o FOV inicial para 90° em celular e 75° em desktop. Degrau encerrado para o protótipo atual por decisão do usuário; limites de captura e teste físico seguem documentados.
