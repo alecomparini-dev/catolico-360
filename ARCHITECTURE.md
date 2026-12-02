@@ -1,0 +1,36 @@
+# Arquitetura e decisões do Católico360
+
+Este arquivo registra apenas decisões expressas nas conversas. Detalhes técnicos que ainda precisam de prova estão em [`docs/plano-do-prototipo.md`](docs/plano-do-prototipo.md).
+
+## Decisões atuais
+
+1. A engine do tour começa como projeto web isolado do restante do aplicativo, usando **Three.js**.
+2. O ambiente é principalmente fotográfico, com elementos 3D interativos. O personagem principal é um avatar 3D animado em **terceira pessoa**.
+3. Os pontos principais de observação usam **Main Cubemaps 360°**. Neles, a câmera pode olhar ao redor.
+4. A caminhada usa **percursos predefinidos** e **imagens direcionais** entre pontos, em ambos os sentidos quando houver ida e volta.
+5. Durante a caminhada, o avatar pode virar levemente a cabeça em resposta ao joystick, mas o corpo e a câmera seguem o percurso. O giro solicitado da câmera ocorre na chegada ao próximo Main Cubemap.
+6. No celular, a experiência é **horizontal**, com joystick esquerdo para a câmera e botão direito para caminhar. Os dois controles precisam aceitar toque simultâneo.
+7. O projeto precisa funcionar no navegador e, futuramente, em **WebView no Flutter**, em Android e iOS, com as mesmas funções essenciais.
+8. **Gaussian Splatting** foi descartado. **Micro Cubemaps no trecho de caminhada em terceira pessoa** também foram descartados.
+9. Leveza, qualidade visual e desempenho em celular são prioridades desde a fundação.
+10. A primeira pessoa é uma possibilidade secundária futura, fora do primeiro protótipo.
+
+## Ainda não decidido
+
+- Formato e tamanho dos blocos do cubemap, compressão e política de cache.
+- Técnica final da transição de caminhada e número de fotos intermediárias.
+- Distância ideal entre pontos e FOV.
+- Política de interrupção e de vários pedidos de giro em sequência.
+- Técnica para alinhar avatar com piso e degraus.
+- Metas finais de tempo de carregamento e memória.
+
+## Registro de novas decisões
+
+Para cada mudança, adicionar aqui a data, o degrau, a decisão, a evidência do teste e o impacto nas outras etapas. Não apagar uma decisão antiga sem registrar por que ela mudou.
+
+### 02/12/2026 — Degrau 1: ferramenta e estrutura da engine
+
+- **Decisão aprovada pelo usuário:** usar Vite com Three.js. A implementação usa TypeScript sem framework de interface e fica em `engine/`, independente dos demais pilares do aplicativo.
+- **Evidência inicial:** `npm run build` passou; a cena abriu no navegador integrado no macOS e reagiu ao redimensionamento. Ver [registro dos testes](docs/degrau-01-resultado.md).
+- **Impacto:** o build gera arquivos estáticos com caminhos relativos para preparar o teste em WebView; o código da engine possui ciclo de vida e propriedade explícita dos recursos gráficos.
+- **Ainda pendente:** confirmar qualidade e desempenho em navegador móvel e WebView. A imagem 360° sintética será avaliada no Degrau 2.

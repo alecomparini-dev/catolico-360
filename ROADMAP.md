@@ -1,0 +1,21 @@
+# Roadmap do Católico360
+
+O plano completo, com os **11 degraus**, tarefas, testes, critérios de saída e questões abertas, está em [`docs/plano-do-prototipo.md`](docs/plano-do-prototipo.md).
+
+| Degrau | Nome | Estado |
+| --- | --- | --- |
+| 1 | Fundação da engine | Em validação: build e navegador desktop verificados; celular e WebView pendentes |
+| 2 | Primeiro ambiente 360° | Não iniciado |
+| 3 | Conexão entre P0 e P1 | Não iniciado |
+| 4 | Controles virtuais | Não iniciado |
+| 5 | Caminhada contínua | Não iniciado |
+| 6 | Introdução do avatar | Não iniciado |
+| 7 | Comportamento da câmera e do avatar | Não iniciado |
+| 8 | Expansão para cinco pontos | Não iniciado |
+| 9 | Otimização e desempenho | Não iniciado |
+| 10 | Integração com Flutter | Não iniciado |
+| 11 | Protótipo final | Não iniciado |
+
+Atualize esta tabela somente quando houver resultado testado e registrado. O texto original da conversa foi preservado em [`docs/fontes/roadmap-original.txt`](docs/fontes/roadmap-original.txt).
+
+O [registro do Degrau 1](docs/degrau-01-resultado.md) separa o que foi testado do que ainda precisa de verificação.
