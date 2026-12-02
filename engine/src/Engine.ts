@@ -1,7 +1,7 @@
 import { PerspectiveCamera, WebGLRenderer } from 'three';
 import { FpsMeter } from './FpsMeter';
-import { P0Panorama, type LoadMode, type PanoramaProgress } from './P0Panorama';
-import { ResourceScope } from './ResourceScope';
+import { Panorama, type LoadMode, type PanoramaProgress } from './Panorama';
+import { TOUR_POINTS, getConnection, type PointId, type TourConnection, type TourPoint } from './Tour';
 
 export interface EngineMetrics {
   fps: number;
@@ -13,10 +13,18 @@ export interface EngineMetrics {
 }
 
 export interface ViewState {
+  pointId: PointId;
   fov: number;
   sensitivity: number;
   heading: number;
   pitch: number;
+}
+
+export interface TourState {
+  point: TourPoint;
+  connection: TourConnection | null;
+  ready: boolean;
+  loading: boolean;
 }
 
 const MAX_PIXEL_RATIO = 2;
@@ -49,10 +57,12 @@ function getDefaultFov(): number {
 export class Engine {
   private readonly renderer: WebGLRenderer;
   private readonly camera = new PerspectiveCamera(getDefaultFov(), 1, 0.1, 100);
-  private readonly resources = new ResourceScope();
   private readonly fpsMeter = new FpsMeter();
-  private readonly panorama: P0Panorama;
+  private panorama: Panorama;
+  private pendingPanorama: Panorama | null = null;
   private readonly resizeObserver: ResizeObserver;
+  private pointId: PointId = 'P0';
+  private loadMode: LoadMode = 'visible';
   private yaw = 0;
   private pitch = 0;
   private sensitivity = 1;
@@ -66,14 +76,16 @@ export class Engine {
   constructor(
     private readonly viewport: HTMLElement,
     private readonly onMetrics: (metrics: EngineMetrics) => void,
-    onPanoramaProgress: (progress: PanoramaProgress) => void,
+    private readonly onPanoramaProgress: (progress: PanoramaProgress) => void,
     private readonly onViewChange: (view: ViewState) => void,
+    private readonly onTourChange: (tour: TourState) => void,
   ) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     this.renderer.domElement.setAttribute('role', 'presentation');
     this.camera.rotation.order = 'YXZ';
-    this.panorama = new P0Panorama(this.resources, this.camera, onPanoramaProgress);
+    this.panorama = new Panorama(TOUR_POINTS.P0, this.camera, this.reportPanoramaProgress);
+    this.panorama.setActive(true);
 
     this.viewport.appendChild(this.renderer.domElement);
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
@@ -88,6 +100,7 @@ export class Engine {
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.resize();
     this.emitView();
+    this.emitTour();
   }
 
   get isDisposed(): boolean {
@@ -96,6 +109,46 @@ export class Engine {
 
   async loadPanorama(): Promise<void> {
     await this.panorama.loadPreview();
+    if (!this.disposed) this.emitTour();
+  }
+
+  async navigate(to: PointId): Promise<void> {
+    if (this.disposed || this.pendingPanorama) return;
+    const connection = getConnection(this.pointId, to);
+    if (!connection) throw new Error(`Não há ligação de ${this.pointId} para ${to}.`);
+
+    const next = new Panorama(TOUR_POINTS[to], this.camera, this.reportPanoramaProgress);
+    next.setLoadMode(this.loadMode);
+    this.pendingPanorama = next;
+    this.onPanoramaProgress(next.progress);
+    this.emitTour();
+
+    try {
+      await next.loadPreview();
+      if (this.disposed) {
+        next.dispose();
+        return;
+      }
+
+      const previous = this.panorama;
+      this.panorama = next;
+      this.pendingPanorama = null;
+      this.pointId = to;
+      this.yaw = -connection.arrivalHeading * Math.PI / 180;
+      this.pitch = 0;
+      this.applyView();
+      next.setActive(true);
+      previous.dispose();
+      this.emitTour();
+    } catch (cause) {
+      next.dispose();
+      this.pendingPanorama = null;
+      if (!this.disposed) {
+        this.onPanoramaProgress(this.panorama.progress);
+        this.emitTour();
+      }
+      throw cause;
+    }
   }
 
   start(): void {
@@ -126,11 +179,13 @@ export class Engine {
   }
 
   setLoadMode(mode: LoadMode): void {
+    this.loadMode = mode;
     this.panorama.setLoadMode(mode);
+    this.pendingPanorama?.setLoadMode(mode);
   }
 
   resetView(): void {
-    this.yaw = 0;
+    this.yaw = -TOUR_POINTS[this.pointId].defaultHeading * Math.PI / 180;
     this.pitch = 0;
     this.followsDeviceDefaultFov = true;
     this.updateFov(getDefaultFov());
@@ -152,7 +207,8 @@ export class Engine {
     this.renderer.domElement.removeEventListener('lostpointercapture', this.onPointerEnd);
     this.renderer.domElement.removeEventListener('wheel', this.onWheel);
     this.panorama.dispose();
-    this.resources.dispose();
+    this.pendingPanorama?.dispose();
+    this.pendingPanorama = null;
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -226,12 +282,28 @@ export class Engine {
 
   private emitView(): void {
     this.onViewChange({
+      pointId: this.pointId,
       fov: this.camera.fov,
       sensitivity: this.sensitivity,
       heading: ((-this.yaw * 180 / Math.PI) % 360 + 360) % 360,
       pitch: this.pitch * 180 / Math.PI,
     });
   }
+
+  private emitTour(): void {
+    const point = TOUR_POINTS[this.pointId];
+    this.onTourChange({
+      point,
+      connection: point.connections[0] ?? null,
+      ready: this.panorama.isPreviewReady,
+      loading: this.pendingPanorama !== null,
+    });
+  }
+
+  private readonly reportPanoramaProgress = (progress: PanoramaProgress): void => {
+    const visibleId = this.pendingPanorama?.point.id ?? this.panorama?.point.id;
+    if (!this.disposed && progress.pointId === visibleId) this.onPanoramaProgress(progress);
+  };
 
   private readonly frame = (timestamp: number): void => {
     this.renderer.render(this.panorama.scene, this.camera);

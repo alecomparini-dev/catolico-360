@@ -63,7 +63,11 @@ html, body, #app {
   gap: 20px;
 }
 
-.bottom-bar { align-items: flex-end; }
+.bottom-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 210px) auto;
+  align-items: end;
+}
 
 .identity__eyebrow {
   color: #f1d194;
@@ -92,6 +96,23 @@ html, body, #app {
 .direction { color: #fff; font-weight: 650; }
 .quality { color: #f1d194; }
 .metrics { color: #e2e8e8; font-variant-numeric: tabular-nums; }
+
+.route { pointer-events: auto; text-align: center; }
+.route p { margin: 0 0 7px; color: #f5f2e7; font-size: 11px; line-height: 1.4; text-shadow: 0 1px 8px #000b; }
+.route button {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #f1d194;
+  border-radius: 8px;
+  background: #79572c;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.route button:disabled { opacity: 0.65; cursor: wait; }
 
 .settings {
   position: relative;
@@ -124,7 +145,8 @@ html, body, #app {
 .settings summary:focus-visible,
 .settings button:focus-visible,
 .settings select:focus-visible,
-.settings input:focus-visible { outline: 2px solid #f1d194; outline-offset: 3px; }
+.settings input:focus-visible,
+.route button:focus-visible { outline: 2px solid #f1d194; outline-offset: 3px; }
 
 .settings__panel {
   position: absolute;
@@ -173,6 +195,14 @@ html, body, #app {
   .settings__panel input { margin-bottom: 1px; }
 }
 
+@media (max-width: 780px) {
+  .bottom-bar { grid-template-columns: minmax(0, 1fr) minmax(110px, 148px); gap: 6px 12px; }
+  .readouts { grid-column: 1; grid-row: 1 / span 2; align-self: end; }
+  .route { grid-column: 2; grid-row: 1; }
+  .route p { display: none; }
+  .settings { grid-column: 2; grid-row: 2; }
+}
+
 @media (max-width: 580px) {
   .overlay { padding-right: max(14px, env(safe-area-inset-right)); padding-left: max(14px, env(safe-area-inset-left)); }
   .topbar { display: block; }
@@ -181,8 +211,7 @@ html, body, #app {
   .hint { text-align: left; }
   .hint__desktop { display: none; }
   .hint__mobile { display: inline; }
-  .bottom-bar { flex-direction: column; align-items: stretch; gap: 8px; }
-  .settings { align-self: flex-end; }
+  .bottom-bar { gap: 5px 9px; }
   .readouts output { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
   .settings summary { padding: 9px; font-size: 11px; }
 }

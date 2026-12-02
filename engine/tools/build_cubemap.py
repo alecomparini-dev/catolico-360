@@ -1,11 +1,12 @@
-"""Converte o panorama de teste 2:1 em seis faces de cubemap para P0.
+"""Converte os panoramas de teste 2:1 em seis faces de cubemap.
 
 Requer Pillow: python3 -m pip install Pillow
-Execute na pasta engine: python3 tools/build_p0_cubemap.py
+Execute na pasta engine: python3 tools/build_cubemap.py p0 p1
 """
 
 from __future__ import annotations
 
+import argparse
 from io import BytesIO
 from math import asin, atan2, pi, sqrt
 from pathlib import Path
@@ -14,8 +15,10 @@ from PIL import Image
 
 
 ENGINE_DIR = Path(__file__).resolve().parents[1]
-SOURCE = ENGINE_DIR / "assets/panoramas/capela-sintetica-360.png"
-DESTINATION = ENGINE_DIR / "assets/panoramas/p0"
+SOURCES = {
+    "p0": ENGINE_DIR / "assets/panoramas/capela-sintetica-360.png",
+    "p1": ENGINE_DIR / "assets/panoramas/capela-sintetica-360-p1.png",
+}
 FULL_SIZE = 512
 PREVIEW_SIZE = 128
 FACE_NAMES = ("px", "nx", "py", "ny", "pz", "nz")
@@ -85,13 +88,15 @@ def encoded_size(face: Image.Image, format_name: str, **options: object) -> int:
     return output.tell()
 
 
-def main() -> None:
-    source = Image.open(SOURCE).convert("RGB")
+def build_cubemap(point: str) -> None:
+    source_path = SOURCES[point]
+    destination = ENGINE_DIR / "assets/panoramas" / point
+    source = Image.open(source_path).convert("RGB")
     if source.width != source.height * 2:
         raise ValueError("O panorama de origem precisa ter proporção exata de 2:1.")
 
-    full_directory = DESTINATION / "full"
-    preview_directory = DESTINATION / "preview"
+    full_directory = destination / "full"
+    preview_directory = destination / "preview"
     full_directory.mkdir(parents=True, exist_ok=True)
     preview_directory.mkdir(parents=True, exist_ok=True)
 
@@ -107,11 +112,19 @@ def main() -> None:
         totals["jpeg"] += encoded_size(full, "JPEG", quality=88)
         totals["png"] += encoded_size(full, "PNG", optimize=True)
 
-    print(f"Origem PNG: {SOURCE.stat().st_size:,} bytes")
+    print(f"{point.upper()} — origem PNG: {source_path.stat().st_size:,} bytes")
     print(f"Prévia WebP {PREVIEW_SIZE}px, seis faces: {totals['preview']:,} bytes")
     print(f"Completo WebP {FULL_SIZE}px, seis faces: {totals['webp']:,} bytes")
     print(f"Comparação JPEG qualidade 88: {totals['jpeg']:,} bytes")
     print(f"Comparação PNG sem perda: {totals['png']:,} bytes")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("points", nargs="+", choices=tuple(SOURCES))
+    args = parser.parse_args()
+    for point in dict.fromkeys(args.points):
+        build_cubemap(point)
 
 
 if __name__ == "__main__":

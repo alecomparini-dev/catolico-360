@@ -7,27 +7,20 @@ import {
   Mesh,
   MeshBasicMaterial,
   PerspectiveCamera,
+  Quaternion,
   Scene,
   SRGBColorSpace,
   Texture,
   Vector3,
 } from 'three';
 import { ResourceScope, type DisposableResource } from './ResourceScope';
-
-// Ordem das faces da BoxGeometry: +X, -X, +Y, -Y, +Z, -Z.
-const FACES = [
-  { name: 'px', preview: new URL('../assets/panoramas/p0/preview/px.webp', import.meta.url).href, full: new URL('../assets/panoramas/p0/full/px.webp', import.meta.url).href },
-  { name: 'nx', preview: new URL('../assets/panoramas/p0/preview/nx.webp', import.meta.url).href, full: new URL('../assets/panoramas/p0/full/nx.webp', import.meta.url).href },
-  { name: 'py', preview: new URL('../assets/panoramas/p0/preview/py.webp', import.meta.url).href, full: new URL('../assets/panoramas/p0/full/py.webp', import.meta.url).href },
-  { name: 'ny', preview: new URL('../assets/panoramas/p0/preview/ny.webp', import.meta.url).href, full: new URL('../assets/panoramas/p0/full/ny.webp', import.meta.url).href },
-  { name: 'pz', preview: new URL('../assets/panoramas/p0/preview/pz.webp', import.meta.url).href, full: new URL('../assets/panoramas/p0/full/pz.webp', import.meta.url).href },
-  { name: 'nz', preview: new URL('../assets/panoramas/p0/preview/nz.webp', import.meta.url).href, full: new URL('../assets/panoramas/p0/full/nz.webp', import.meta.url).href },
-] as const;
+import type { TourPoint } from './Tour';
 
 type FaceState = 'waiting' | 'preview' | 'loading' | 'full' | 'failed';
 export type LoadMode = 'visible' | 'all';
 
 export interface PanoramaProgress {
+  pointId: TourPoint['id'];
   previewReady: boolean;
   previewMs: number | null;
   fullFaces: number;
@@ -47,15 +40,18 @@ class ImageTexture implements DisposableResource {
 }
 
 /** Um cubemap de seis faces independentes permite refinar apenas as faces visíveis. */
-export class P0Panorama {
+export class Panorama {
   readonly scene = new Scene();
+  private readonly resources = new ResourceScope();
   private readonly materials: MeshBasicMaterial[];
   private readonly mesh: Mesh;
   private readonly controller = new AbortController();
-  private readonly states: FaceState[] = FACES.map(() => 'waiting');
-  private readonly faceTextures: Array<ImageTexture | null> = FACES.map(() => null);
+  private readonly states: FaceState[];
+  private readonly faceTextures: Array<ImageTexture | null>;
   private readonly ray = new Vector3();
+  private readonly inverseOrientation = new Quaternion();
   private mode: LoadMode = 'visible';
+  private active = false;
   private previewReady = false;
   private previewMs: number | null = null;
   private loadedBytes = 0;
@@ -63,14 +59,18 @@ export class P0Panorama {
   private disposed = false;
 
   constructor(
-    private readonly resources: ResourceScope,
+    readonly point: TourPoint,
     private readonly camera: PerspectiveCamera,
     private readonly onProgress: (progress: PanoramaProgress) => void,
   ) {
+    this.states = point.panorama.map(() => 'waiting');
+    this.faceTextures = point.panorama.map(() => null);
     this.scene.background = new Color(0x0d1119);
-    const geometry = resources.track(new BoxGeometry(10, 10, 10));
-    this.materials = FACES.map(() => resources.track(new MeshBasicMaterial({ side: BackSide, depthWrite: false })));
+    const geometry = this.resources.track(new BoxGeometry(10, 10, 10));
+    this.materials = point.panorama.map(() => this.resources.track(new MeshBasicMaterial({ side: BackSide, depthWrite: false })));
     this.mesh = new Mesh(geometry, this.materials);
+    this.mesh.rotation.y = point.panoramaYaw * Math.PI / 180;
+    this.inverseOrientation.copy(this.mesh.quaternion).invert();
     this.mesh.visible = false;
     this.scene.add(this.mesh);
     this.emitProgress();
@@ -78,12 +78,12 @@ export class P0Panorama {
 
   async loadPreview(): Promise<void> {
     const startedAt = performance.now();
-    const results = await Promise.allSettled(FACES.map((face) => this.loadTexture(face.preview)));
+    const results = await Promise.allSettled(this.point.panorama.map((face) => this.loadTexture(face.preview)));
     if (this.disposed || results.some((result) => result.status === 'rejected')) {
       for (const result of results) {
         if (result.status === 'fulfilled') result.value.resource.dispose();
       }
-      if (!this.disposed) throw new Error('Não foi possível carregar as seis faces da prévia de P0.');
+      if (!this.disposed) throw new Error(`Não foi possível carregar as seis faces da prévia de ${this.point.id}.`);
       return;
     }
 
@@ -109,6 +109,28 @@ export class P0Panorama {
     this.pump();
   }
 
+  setActive(active: boolean): void {
+    this.active = active;
+    this.pump();
+  }
+
+  get isPreviewReady(): boolean {
+    return this.previewReady;
+  }
+
+  get progress(): PanoramaProgress {
+    return {
+      pointId: this.point.id,
+      previewReady: this.previewReady,
+      previewMs: this.previewMs,
+      fullFaces: this.states.filter((state) => state === 'full').length,
+      loadingFaces: this.activeLoads,
+      failedFaces: this.states.filter((state) => state === 'failed').length,
+      loadedBytes: this.loadedBytes,
+      mode: this.mode,
+    };
+  }
+
   viewChanged(): void {
     this.pump();
   }
@@ -118,6 +140,7 @@ export class P0Panorama {
     this.disposed = true;
     this.controller.abort();
     this.scene.clear();
+    this.resources.dispose();
   }
 
   private async loadTexture(url: string): Promise<{ resource: ImageTexture; bytes: number }> {
@@ -168,10 +191,10 @@ export class P0Panorama {
   }
 
   private pump(): void {
-    if (this.disposed || !this.previewReady) return;
+    if (this.disposed || !this.previewReady || !this.active) return;
     const prioritized = this.visibleFaces();
     if (this.mode === 'all') {
-      for (let index = 0; index < FACES.length; index += 1) {
+      for (let index = 0; index < this.point.panorama.length; index += 1) {
         if (!prioritized.includes(index)) prioritized.push(index);
       }
     }
@@ -190,7 +213,7 @@ export class P0Panorama {
 
   private async loadFullFace(index: number): Promise<void> {
     try {
-      const result = await this.loadTexture(FACES[index].full);
+      const result = await this.loadTexture(this.point.panorama[index].full);
       if (this.disposed) {
         result.resource.dispose();
         return;
@@ -205,7 +228,7 @@ export class P0Panorama {
       this.states[index] = 'full';
     } catch (cause) {
       if (!this.disposed) {
-        console.warn(`Não foi possível refinar a face ${FACES[index].name} de P0.`, cause);
+        console.warn(`Não foi possível refinar a face ${this.point.panorama[index].name} de ${this.point.id}.`, cause);
         this.states[index] = 'failed';
       }
     } finally {
@@ -219,10 +242,10 @@ export class P0Panorama {
 
   private visibleFaces(): number[] {
     this.camera.updateMatrixWorld();
-    const counts = FACES.map(() => 0);
+    const counts = this.point.panorama.map(() => 0);
     for (const y of [-1, -0.5, 0, 0.5, 1]) {
       for (const x of [-1, -0.5, 0, 0.5, 1]) {
-        this.ray.set(x, y, 0.5).unproject(this.camera).normalize();
+        this.ray.set(x, y, 0.5).unproject(this.camera).normalize().applyQuaternion(this.inverseOrientation);
         const { x: dx, y: dy, z: dz } = this.ray;
         const ax = Math.abs(dx);
         const ay = Math.abs(dy);
@@ -239,14 +262,6 @@ export class P0Panorama {
   }
 
   private emitProgress(): void {
-    this.onProgress({
-      previewReady: this.previewReady,
-      previewMs: this.previewMs,
-      fullFaces: this.states.filter((state) => state === 'full').length,
-      loadingFaces: this.activeLoads,
-      failedFaces: this.states.filter((state) => state === 'failed').length,
-      loadedBytes: this.loadedBytes,
-      mode: this.mode,
-    });
+    this.onProgress(this.progress);
   }
 }

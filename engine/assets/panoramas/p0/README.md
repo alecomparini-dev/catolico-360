@@ -1,6 +1,6 @@
 # P0 — capela experimental
 
-As 12 faces WebP desta pasta foram derivadas de [`../capela-sintetica-360.png`](../capela-sintetica-360.png) por [`../../../tools/build_p0_cubemap.py`](../../../tools/build_p0_cubemap.py). A origem é uma imagem **sintética**, não uma captura de igreja real. Não usar este P0 como prova de qualidade fotográfica final.
+As 12 faces WebP desta pasta foram derivadas de [`../capela-sintetica-360.png`](../capela-sintetica-360.png) por [`../../../tools/build_cubemap.py`](../../../tools/build_cubemap.py). A origem é uma imagem **sintética**, não uma captura de igreja real. Não usar este P0 como prova de qualidade fotográfica final.
 
 ## Orientação registrada
 
@@ -19,4 +19,4 @@ As 12 faces WebP desta pasta foram derivadas de [`../capela-sintetica-360.png`](
 
 A prévia carrega nas seis direções. O modo padrão refina até duas faces visíveis por vez conforme a direção e o campo de visão da câmera. O painel **Ajustes do teste** permite carregar todas as faces para comparar o comportamento. Faces já refinadas permanecem em memória durante a visita ao P0; a textura de prévia correspondente é liberada ao ser substituída.
 
-Para regenerar, instale Pillow no ambiente de desenvolvimento e execute, em `engine/`, `python3 tools/build_p0_cubemap.py`. O script imprime também o tamanho equivalente de JPEG qualidade 88 e PNG sem perda, sem adicionar essas alternativas ao build.
+Para regenerar, instale Pillow no ambiente de desenvolvimento e execute, em `engine/`, `python3 tools/build_cubemap.py p0`. O script imprime também o tamanho equivalente de JPEG qualidade 88 e PNG sem perda, sem adicionar essas alternativas ao build.
