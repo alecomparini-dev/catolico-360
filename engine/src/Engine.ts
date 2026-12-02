@@ -1,4 +1,5 @@
 import { PerspectiveCamera, WebGLRenderer } from 'three';
+import { cameraRotationDelta } from './CameraJoystick';
 import { FpsMeter } from './FpsMeter';
 import { Panorama, type LoadMode, type PanoramaProgress } from './Panorama';
 import {
@@ -44,7 +45,6 @@ const MIN_FOV = 45;
 const MAX_FOV = 90;
 const MAX_PITCH = Math.PI / 2 - 0.005;
 const DRAG_RADIANS_PER_PIXEL = 0.003;
-const JOYSTICK_RADIANS_PER_SECOND = 1.8;
 
 export function isMobileExperience(): boolean {
   const width = window.innerWidth;
@@ -347,9 +347,10 @@ export class Engine {
     const elapsed = this.lastFrameTimestamp === null ? 0 : Math.min(0.05, (timestamp - this.lastFrameTimestamp) / 1000);
     this.lastFrameTimestamp = timestamp;
     if (this.joystickX !== 0 || this.joystickY !== 0) {
-      this.yaw -= this.joystickX * JOYSTICK_RADIANS_PER_SECOND * this.sensitivity * elapsed;
+      const rotation = cameraRotationDelta(this.joystickX, this.joystickY, elapsed, this.sensitivity);
+      this.yaw += rotation.yaw;
       this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH,
-        this.pitch + this.joystickY * JOYSTICK_RADIANS_PER_SECOND * this.sensitivity * elapsed));
+        this.pitch + rotation.pitch));
       this.applyView();
     }
     this.renderer.render(this.panorama.scene, this.camera);

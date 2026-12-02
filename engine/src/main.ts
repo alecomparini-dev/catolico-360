@@ -139,12 +139,21 @@ const onTravel = async (): Promise<void> => {
     error.hidden = false;
   }
 };
+const onTravelPointerDown = (event: PointerEvent): void => {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  void onTravel();
+};
+const onTravelClick = (event: MouseEvent): void => {
+  // Cliques de ponteiro já foram tratados no pointerdown; detalhe 0 cobre teclado e tecnologia assistiva.
+  if (event.detail === 0) void onTravel();
+};
 
 fov.addEventListener('input', onFovInput);
 sensitivity.addEventListener('input', onSensitivityInput);
 loadMode.addEventListener('change', onLoadModeChange);
 resetView.addEventListener('click', onResetView);
-travel.addEventListener('click', onTravel);
+travel.addEventListener('pointerdown', onTravelPointerDown);
+travel.addEventListener('click', onTravelClick);
 window.addEventListener('resize', syncMobileExperience);
 syncMobileExperience();
 
@@ -161,7 +170,8 @@ if (import.meta.hot) {
     sensitivity.removeEventListener('input', onSensitivityInput);
     loadMode.removeEventListener('change', onLoadModeChange);
     resetView.removeEventListener('click', onResetView);
-    travel.removeEventListener('click', onTravel);
+    travel.removeEventListener('pointerdown', onTravelPointerDown);
+    travel.removeEventListener('click', onTravelClick);
     window.removeEventListener('resize', syncMobileExperience);
     joystick.dispose();
   });

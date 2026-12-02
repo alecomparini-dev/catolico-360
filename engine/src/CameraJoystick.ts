@@ -1,3 +1,11 @@
+const ANGULAR_SPEED_RADIANS_PER_SECOND = 1.8;
+
+/** Para cima é y negativo na tela e inclinação positiva na câmera. */
+export function cameraRotationDelta(x: number, y: number, seconds: number, sensitivity: number): { yaw: number; pitch: number } {
+  const step = ANGULAR_SPEED_RADIANS_PER_SECOND * seconds * sensitivity;
+  return { yaw: -x * step, pitch: -y * step };
+}
+
 /** Um ponteiro controla a câmera; os demais continuam livres para o botão de caminhada. */
 export class CameraJoystick {
   private pointerId: number | null = null;

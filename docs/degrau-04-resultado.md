@@ -13,11 +13,12 @@
 
 ## Verificações realizadas
 
-- `npm test` passou com três verificações: cone de direção e passagem por 360°, regra de retorno e isolamento do ponteiro ativo do joystick, inclusive cancelamento.
+- `npm test` passou com quatro verificações: cone de direção e passagem por 360°, regra de retorno, isolamento do ponteiro ativo do joystick e sentido dos eixos, inclusive cancelamento.
 - `npm run build` passou com checagem de tipos e geração dos arquivos estáticos. O aviso do Vite sobre o tamanho do pacote JavaScript permanece; não houve nova dependência de produção.
 - No navegador integrado do Codex, foram observadas viewports de **844 × 390**, **667 × 375** e **568 × 320 px**. Joystick, botão, instrução de rota e ajustes permaneceram visíveis sem sobreposição dos controles principais.
 - Um arraste no joystick alterou o rumo; ao apontar para fora do cone, o botão ficou desabilitado e exibiu a orientação necessária. Depois de restaurar a vista, o botão navegou de P0 para P1. Ao apontar P1 para 180°, navegou de volta para P0.
 - Em **390 × 844 px**, o aviso para girar o celular apareceu sobre o tour. O indicador mostrou cerca de **60 FPS**, seis chamadas de desenho, uma geometria e seis texturas no navegador e computador usados. Esses números não representam desempenho em aparelho físico.
+- Após o usuário identificar o eixo vertical invertido, o sinal foi corrigido: mover o joystick para cima aumenta a inclinação da câmera; para baixo a reduz. O teste automatizado fixa os dois sentidos.
 
 ## Pendências para o critério de saída
 

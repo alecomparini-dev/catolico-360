@@ -36,3 +36,4 @@ Nenhum degrau de implementação foi concluído nesta data.
 - A ligação só pode ser acionada quando a câmera aponta para o rumo de saída dentro de um cone provisório de 40°; a interface indica quando há caminho e para onde olhar quando não há.
 - Adicionado aviso de orientação horizontal em viewport móvel vertical e reorganizados os indicadores e ajustes em paisagem.
 - Testes de regra de rota e ciclo do joystick passaram; ida e volta, layouts horizontais e aviso de retrato foram observados no navegador integrado. Multitouch em aparelho físico permanece pendente.
+- Corrigido o sentido vertical do joystick após avaliação do usuário: cima olha para cima e baixo olha para baixo. O botão agora responde ao pressionamento do ponteiro, inclusive quando o joystick está em uso.

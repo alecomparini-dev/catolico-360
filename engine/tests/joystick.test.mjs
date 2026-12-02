@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CameraJoystick } from '../src/CameraJoystick.ts';
+import { CameraJoystick, cameraRotationDelta } from '../src/CameraJoystick.ts';
 
 class FakeTarget {
   listeners = new Map();
@@ -56,9 +56,20 @@ test('o joystick ignora outro dedo e zera ao soltar ou cancelar o dedo ativo', (
     base.fire('pointercancel', pointer(3, 50, 82));
     assert.deepEqual(inputs.at(-1), [0, 0]);
     assert.equal(base.captured.size, 0);
+
+    base.fire('pointerdown', pointer(4, 50, 50));
+    base.fire('pointermove', pointer(4, 50, 18));
+    assert.deepEqual(inputs.at(-1), [0, -1]);
+    base.fire('pointerup', pointer(4, 50, 18));
     joystick.dispose();
   } finally {
     globalThis.window = oldWindow;
     globalThis.document = oldDocument;
   }
+});
+
+test('para cima olha para cima; para baixo olha para baixo', () => {
+  assert.ok(cameraRotationDelta(0, -1, 1, 1).pitch > 0);
+  assert.ok(cameraRotationDelta(0, 1, 1, 1).pitch < 0);
+  assert.ok(cameraRotationDelta(1, 0, 1, 1).yaw < 0);
 });
