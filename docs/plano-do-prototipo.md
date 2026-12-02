@@ -114,6 +114,8 @@ O roadmap propõe uma conversa por degrau dentro do projeto Católico360: `00 �
 
 ## Degrau 3 — Conexão espacial entre P0 e P1
 
+**Andamento:** implementação v0.3.0 em validação com o novo P1 sintético. Ver [registro dos resultados](degrau-03-resultado.md). A troca direta foi testada no navegador integrado; o degrau aguarda avaliação do usuário.
+
 **Objetivo:** provar a estrutura dos pontos e conexões antes de tentar uma caminhada realista.
 
 **Implementação planejada**

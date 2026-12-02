@@ -42,3 +42,11 @@ Para cada mudança, adicionar aqui a data, o degrau, a decisão, a evidência do
 - **Evidência inicial:** [registro do Degrau 2](docs/degrau-02-resultado.md). O build passou e a navegação foi observada no navegador integrado em desktop e viewport horizontal simulada.
 - **Impacto:** as seis faces possuem texturas substituíveis de forma independente e são liberadas pelo `ResourceScope`. A estratégia de carregamento e os tamanhos **ainda não são decisões finais** para as capturas reais ou para o celular.
 - **Correção solicitada pelo usuário:** FOV vertical inicial de 90° em celular e 75° em navegador desktop. O comando de retorno ao altar recupera o valor padrão do dispositivo.
+
+### 02/12/2026 — Degrau 3: ligação experimental P0 ↔ P1
+
+- **Estrutura em validação:** cada ponto possui panorama, rotação, posição relativa esquemática e ligações dirigidas com rumos de saída e chegada. O rumo global 0° é o altar; 180° é a porta ao fundo da nave.
+- **Alinhamento:** a imagem P1 tem a porta no centro e recebe rotação de 180° para compartilhar o referencial de P0. A ida chega no rumo 0° e a volta no rumo 180°.
+- **Transição temporária:** a prévia do destino carrega antes da troca direta, e os recursos do ponto anterior são liberados. O trecho atravessa a mesa do altar; caminhada e desvio de obstáculos ainda não foram implementados.
+- **Evidência inicial:** [registro do Degrau 3](docs/degrau-03-resultado.md). Build passou; ida e volta foram observadas no navegador integrado e em viewport horizontal simulada.
+- **Impacto:** a distância real entre capturas ainda não foi medida. O usuário propôs uma etapa futura de desvio de obstáculos, mencionando o degrau 8; a numeração será revisada depois.

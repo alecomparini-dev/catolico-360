@@ -6,7 +6,7 @@ O plano completo, com os **11 degraus**, tarefas, testes, critérios de saída e
 | --- | --- | --- |
 | 1 | Fundação da engine | Base incorporada à `develop`; celular e WebView ainda pendentes |
 | 2 | Primeiro ambiente 360° | Concluído no protótipo atual; P0 sintético; FOV inicial 90° em celular e 75° em desktop |
-| 3 | Conexão entre P0 e P1 | Não iniciado |
+| 3 | Conexão entre P0 e P1 | Implementado em v0.3.0; teste no navegador integrado feito; aguardando avaliação do usuário |
 | 4 | Controles virtuais | Não iniciado |
 | 5 | Caminhada contínua | Não iniciado |
 | 6 | Introdução do avatar | Não iniciado |
@@ -20,3 +20,4 @@ Atualize esta tabela somente quando houver resultado testado e registrado. O tex
 
 O [registro do Degrau 1](docs/degrau-01-resultado.md) separa o que foi testado do que ainda precisa de verificação.
 O [registro do Degrau 2](docs/degrau-02-resultado.md) documenta o experimento com o panorama sintético, o comportamento de FOV e os limites do teste.
+O [registro do Degrau 3](docs/degrau-03-resultado.md) documenta a ligação P0 ↔ P1, sua orientação e os limites da troca direta. O usuário propôs inserir futuramente um degrau 8 para desvio de obstáculos pelo avatar; a numeração posterior ainda será revista.

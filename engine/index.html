@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0d1119" />
-    <title>Católico360 Engine — P0 · Degrau 2</title>
+    <title>Católico360 Engine — P0 ↔ P1 · Degrau 3</title>
   </head>
   <body>
     <main id="app">
@@ -12,18 +12,22 @@
       <div class="overlay">
         <header class="topbar">
           <div class="identity">
-            <span class="identity__eyebrow">Católico360 Engine · Degrau 02</span>
-            <h1>P0 <span>Capela experimental</span></h1>
-            <p>Panorama sintético para validar a navegação 360°</p>
+            <span class="identity__eyebrow">Católico360 Engine · Degrau 03</span>
+            <h1><b id="point-id">P0</b> <span id="point-name">Nave da capela</span></h1>
+            <p id="point-description">Vista da nave em direção ao altar</p>
           </div>
           <p class="hint"><span class="hint__desktop">Arraste para olhar ao redor <span>·</span> Use a roda do mouse para ajustar o campo de visão</span><span class="hint__mobile">Deslize para olhar ao redor</span></p>
         </header>
         <footer class="bottom-bar">
           <div class="readouts">
-            <output id="direction" class="direction" aria-label="Orientação da câmera">P0 · 000° em relação ao altar · inclinação +0°</output>
+            <output id="direction" class="direction" aria-label="Orientação da câmera">P0 · rumo 000° (0° = altar) · inclinação +0°</output>
             <output id="quality" class="quality" aria-label="Carregamento do panorama">Carregando prévia do P0…</output>
             <output id="metrics" class="metrics" aria-label="Métricas de desempenho">Preparando cena…</output>
           </div>
+          <nav class="route" aria-label="Ligação entre pontos">
+            <p id="route-info">P0 → P1 · saída 000° · chegada 000°</p>
+            <button id="travel" type="button" disabled>Ir para P1</button>
+          </nav>
           <details class="settings">
             <summary>Ajustes do teste</summary>
             <div class="settings__panel">
@@ -36,7 +40,7 @@
                 <option value="visible">Conforme o campo de visão</option>
                 <option value="all">Todas as faces</option>
               </select>
-              <button id="reset-view" type="button">Voltar ao altar</button>
+              <button id="reset-view" type="button">Restaurar vista do ponto</button>
             </div>
           </details>
         </footer>

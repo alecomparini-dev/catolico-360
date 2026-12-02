@@ -10,3 +10,15 @@
 ## Pedido usado na geração
 
 > Generate one photorealistic full-sphere equirectangular 360-degree panorama of a fictional modest Brazilian Catholic chapel interior, in an exact 2:1 wide composition if supported. Use one fixed camera at approximately 1.6 m height in the middle of the nave. Place the altar at the horizontal center; continue pews, side walls, windows, ceiling and floor around the entire room. Show the rear of the nave at both horizontal edges, which must join seamlessly. Use natural warm daylight and believable architecture. No people, readable text, logos, watermarks, cutaways, panels, mirrored rooms or fisheye circles.
+
+## P1 — atrás da mesa do altar
+
+[`capela-sintetica-360-p1.png`](capela-sintetica-360-p1.png) foi gerada a partir do P0 para preparar o segundo ponto de observação. A câmera está atrás da mesa do altar, a aproximadamente 1,6 m de altura, voltada para a porta no fundo da nave. O crucifixo da parede amarela fica próximo e atrás da câmera. Na imagem plana, ele aparece inteiro perto da borda direita para evitar que o corte do panorama atravesse a figura. A imagem sintética foi incorporada à navegação experimental do Degrau 3 por meio das [faces P1](p1/README.md).
+
+- Formato: PNG, 1774 × 887 px (proporção 2:1).
+- Conferência visual: a [face oposta à nave](p1/full/pz.webp) foi projetada como cubemap e mostra uma única figura de Jesus, com uma cabeça e duas pernas, na parede amarela. Essa face não é outro panorama.
+- Limite: a correspondência geométrica exata entre panoramas e a costura da imagem gerada precisam de validação na navegação 360°.
+
+### Pedido final usado para corrigir o P1
+
+> Use case: precise-object-edit. Image 1 is the EDIT TARGET and must keep its exact P1 viewpoint behind the altar table looking down the nave: central rear doorway, central aisle and pews, altar table in immediate foreground, arched wood roof, windows, chairs, lectern, floor, daylight, lens perspective and 2:1 1774x887 panorama composition. Image 2 is the reference for the original single crucifix on the yellow sanctuary wall. Image 1 currently has a bad repeated crucifix at BOTH far borders: when wrapped, Jesus has two heads and three legs. Correct only this defect. REMOVE the crucifix from the FAR LEFT border completely, replacing it with continuous plain yellow sanctuary recess wall. Keep exactly ONE crucifix with ONE anatomically correct Jesus near the FAR RIGHT border, but shift this entire cross just far enough inward (approximately x=90%-92% of image width) that the whole head, crossbar, hands, torso, two legs, and both feet are inside the image and none are cut by the right edge. The two outermost borders should both depict matching plain yellow wall with no body part at the seam. The single cross remains on the nearby wall behind and slightly to the right of the camera, consistent with a viewpoint behind the altar table. Exactly one head, one torso, two arms, two legs, two feet. Do not place any crucifix on the altar table, in the central aisle, or on the rear wall. No other edits; no duplicate statue, no text, no logos.
