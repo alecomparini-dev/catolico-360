@@ -1,0 +1,14 @@
+[
+  {
+    "direction": "ida",
+    "index": 4,
+    "ref": "/Users/alessandrocomparini/dev/typescript/catolico-360/engine/assets/walk/ida/05.png",
+    "prompt": "Use case: precise-object-edit. This is the ENDPOINT photograph of our church walking route. Generate exactly one directional photo from a camera just 0.7 metres BACKWARD from this viewpoint, still centered on the aisle looking at the altar. Only move the camera back a SMALL amount. Keep same lens (90 degree vertical FOV), perfectly horizontal camera and same camera height. Altar table should occupy about 30% of the output width instead of 38% now. Keep the intimate close framing: crucifix top remains cropped at top, Mary at far left and Joseph at far right partially cropped. Wall should fill almost the entire background. Do NOT move back enough to reveal the full church or ceiling. Preserve exact architecture, beige floor, blue wall, white marble altar, tabernacle, cloth, candles, chairs, statues, lighting and colors. Exact 2:1 landscape single photo. No people, text, extra objects or panels."
+  },
+  {
+    "direction": "volta",
+    "index": 1,
+    "ref": "/Users/alessandrocomparini/dev/typescript/catolico-360/engine/assets/walk/volta/00.png",
+    "prompt": "Use case: precise-object-edit. This directional photo is the START of a walk from the altar back to the entrance. Generate one photo from a camera only one SMALL STEP FORWARD, about 0.6 metres farther down the same center aisle toward the tiny distant entrance door. Keep camera at same height, level, same lens, same light. Preserve the LONG depth of the nave: rear central door must remain TINY, occupying only 7% of the output width. Keep the side doors and long converging white walls as in this input; do not flatten the whole back wall and do not remove the side doors. Move nearest pew ends slightly outward, move distant door slightly larger. Keep all floor tiles, wood, windows and hanging lights consistent. No new architecture, no people or text. Exact 2:1 landscape single photograph."
+  }
+]

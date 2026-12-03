@@ -109,6 +109,22 @@ export class Panorama {
     this.pump();
   }
 
+  /** Prepara a chegada com as faces completas antes de iniciar o trecho. */
+  async prepareArrival(): Promise<void> {
+    await this.loadPreview();
+    if (this.disposed) return;
+    for (let start = 0; start < this.states.length && !this.disposed; start += 2) {
+      const loads: Promise<void>[] = [];
+      for (let index = start; index < Math.min(start + 2, this.states.length); index++) {
+        if (this.states[index] !== 'preview') continue;
+        this.states[index] = 'loading';
+        this.activeLoads++;
+        loads.push(this.loadFullFace(index));
+      }
+      await Promise.all(loads);
+    }
+  }
+
   setActive(active: boolean): void {
     this.active = active;
     this.pump();

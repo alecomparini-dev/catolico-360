@@ -2,6 +2,7 @@ import './style.css';
 import { CameraJoystick } from './CameraJoystick';
 import { Engine, isMobileExperience, type EngineMetrics, type TourState, type ViewState } from './Engine';
 import type { LoadMode, PanoramaProgress } from './Panorama';
+import type { WalkMode } from './WalkMath';
 
 function required<T extends HTMLElement>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -29,6 +30,10 @@ const sensitivity = required<HTMLInputElement>('#sensitivity');
 const sensitivityValue = required<HTMLOutputElement>('#sensitivity-value');
 const loadMode = required<HTMLSelectElement>('#load-mode');
 const resetView = required<HTMLButtonElement>('#reset-view');
+const walkSpeed = required<HTMLSelectElement>('#walk-speed');
+const walkMode = required<HTMLSelectElement>('#walk-mode');
+const walkProgress = required<HTMLProgressElement>('#walk-progress');
+const walkMetrics = required<HTMLOutputElement>('#walk-metrics');
 let engine: Engine | null = null;
 const joystick = new CameraJoystick(joystickBase, joystickThumb, (x, y) => engine?.setJoystick(x, y));
 
@@ -63,14 +68,38 @@ function showView(value: ViewState): void {
 }
 
 function showTour(value: TourState): void {
+  const busy = value.phase !== 'idle';
+  document.body.classList.toggle('is-walking', busy);
+  fov.disabled = busy;
+  resetView.disabled = busy;
+  walkSpeed.disabled = busy;
+  walkMode.disabled = busy;
+  joystickBase.setAttribute('aria-disabled', String(busy));
+  if (busy) joystick.reset();
+  walkProgress.hidden = !busy;
+  walkProgress.value = value.phase === 'loading'
+    ? value.walkLoad.loaded / Math.max(1, value.walkLoad.total) * 100 : value.progress * 100;
+  walkProgress.setAttribute('aria-label', value.phase === 'loading' ? 'Preparação da caminhada' : 'Progresso da caminhada');
+  if (value.walkLoad.total > 0) {
+    walkMetrics.textContent = `Trecho · ${value.walkLoad.loaded}/${value.walkLoad.total} recursos · ${Math.round(value.walkLoad.bytes / 1024)} KiB${value.walkLoadMs === null ? '' : ` · preparo ${Math.round(value.walkLoadMs)} ms`}`;
+  }
   pointId.textContent = value.point.id;
   pointName.textContent = value.point.name;
   pointDescription.textContent = value.point.description;
-  viewport.setAttribute('aria-label', `Panorama 360 graus de ${value.point.name}. Arraste a imagem com o dedo ou mouse, ou use o joystick no celular para olhar.`);
-  route.classList.toggle('route--available', !!value.connection && value.ready && !value.loading);
-  if (value.loading) {
-    routeInfo.textContent = `Carregando ${value.nearestConnection?.to ?? 'o próximo ponto'}…`;
+  viewport.setAttribute('aria-label', busy ? `Caminhada para ${value.destination}. A câmera acompanha o percurso.` : `Panorama 360 graus de ${value.point.name}. Arraste a imagem com o dedo ou mouse, ou use o joystick no celular para olhar.`);
+  route.classList.toggle('route--available', !!value.connection && value.ready && !busy);
+  if (value.phase === 'loading') {
+    routeInfo.textContent = `Preparando caminho para ${value.destination}…`;
     travelLabel.textContent = 'Aguarde';
+  } else if (value.phase === 'aligning') {
+    routeInfo.textContent = 'Alinhando a câmera ao caminho';
+    travelLabel.textContent = 'Preparando';
+  } else if (value.phase === 'walking') {
+    routeInfo.textContent = `Caminhando até ${value.destination}`;
+    travelLabel.textContent = 'Caminhando';
+  } else if (value.phase === 'arriving') {
+    routeInfo.textContent = `Chegando a ${value.destination}`;
+    travelLabel.textContent = 'Chegando';
   } else if (!value.ready) {
     routeInfo.textContent = `Preparando ${value.point.id}…`;
     travelLabel.textContent = 'Aguarde';
@@ -85,7 +114,7 @@ function showTour(value: TourState): void {
     travelLabel.textContent = 'Sem caminho';
   }
   travel.setAttribute('aria-label', travelLabel.textContent ?? 'Caminhar');
-  travel.disabled = !value.ready || value.loading || !value.connection;
+  travel.disabled = !value.ready || busy || !value.connection;
 }
 
 function mount(): void {
@@ -93,6 +122,8 @@ function mount(): void {
     engine = new Engine(viewport, showMetrics, showProgress, showView, showTour);
     engine.setLoadMode(loadMode.value as LoadMode);
     engine.setSensitivity(Number(sensitivity.value));
+    engine.setWalkSpeed(Number(walkSpeed.value));
+    engine.setWalkMode(walkMode.value as WalkMode);
     engine.start();
     error.hidden = true;
     const mountedEngine = engine;
@@ -126,6 +157,8 @@ const onFovInput = () => engine?.setFov(Number(fov.value));
 const onSensitivityInput = () => engine?.setSensitivity(Number(sensitivity.value));
 const onLoadModeChange = () => engine?.setLoadMode(loadMode.value as LoadMode);
 const onResetView = () => engine?.resetView();
+const onWalkSpeedChange = () => engine?.setWalkSpeed(Number(walkSpeed.value));
+const onWalkModeChange = () => engine?.setWalkMode(walkMode.value as WalkMode);
 const onTravel = async (): Promise<void> => {
   if (!engine) return;
   const mountedEngine = engine;
@@ -134,8 +167,8 @@ const onTravel = async (): Promise<void> => {
     await mountedEngine.walk();
   } catch (cause) {
     if (mountedEngine.isDisposed) return;
-    console.error('Falha ao carregar o próximo ponto:', cause);
-    error.textContent = 'Não foi possível abrir o próximo ponto. Tente novamente.';
+    console.error('Falha ao preparar a caminhada:', cause);
+    error.textContent = 'Não foi possível preparar o caminho. Você permanece no ponto atual; tente novamente.';
     error.hidden = false;
   }
 };
@@ -152,6 +185,8 @@ fov.addEventListener('input', onFovInput);
 sensitivity.addEventListener('input', onSensitivityInput);
 loadMode.addEventListener('change', onLoadModeChange);
 resetView.addEventListener('click', onResetView);
+walkSpeed.addEventListener('change', onWalkSpeedChange);
+walkMode.addEventListener('change', onWalkModeChange);
 travel.addEventListener('pointerdown', onTravelPointerDown);
 travel.addEventListener('click', onTravelClick);
 window.addEventListener('resize', syncMobileExperience);
@@ -170,6 +205,8 @@ if (import.meta.hot) {
     sensitivity.removeEventListener('input', onSensitivityInput);
     loadMode.removeEventListener('change', onLoadModeChange);
     resetView.removeEventListener('click', onResetView);
+    walkSpeed.removeEventListener('change', onWalkSpeedChange);
+    walkMode.removeEventListener('change', onWalkModeChange);
     travel.removeEventListener('pointerdown', onTravelPointerDown);
     travel.removeEventListener('click', onTravelClick);
     window.removeEventListener('resize', syncMobileExperience);

@@ -1,0 +1,18 @@
+{
+  "width": 1280,
+  "height": 640,
+  "verticalFov": 90,
+  "flowRange": 0.35,
+  "routes": {
+    "ida": {
+      "frames": 6,
+      "intervals": 5,
+      "bytes": 769680
+    },
+    "volta": {
+      "frames": 6,
+      "intervals": 5,
+      "bytes": 895815
+    }
+  }
+}
