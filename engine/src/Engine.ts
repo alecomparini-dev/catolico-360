@@ -9,22 +9,21 @@ import {
   getAvailableConnection,
   getConnection,
   getNearestConnection,
-  headingDistance,
   type PointId,
   type TourConnection,
   type TourPoint,
 } from './Tour';
 import {
   AVATAR_IDLE_DISTANCE,
-  AVATAR_LATERAL_OFFSET,
   BASE_WALK_SECONDS,
-  CAMERA_HEIGHT,
+  MAX_ORBIT_PITCH,
   WalkTimeline,
   computeAlignDuration,
+  computeOrbitCamera,
   sampleCorridorWalk,
   shortestAngle,
-  shouldSwapAvatarHeading,
   smoothstep,
+  stepAvatarFollow,
   type TransitionStyle,
   type WalkPhase,
 } from './WalkMath';
@@ -66,7 +65,6 @@ const MOBILE_VIEWPORT_MAX_LONG_SIDE = 1200;
 const MIN_FOV = 45;
 const MAX_FOV = 90;
 const MIN_WALK_FOV = 32;
-const MAX_PITCH = Math.PI / 2 - 0.005;
 const DRAG_RADIANS_PER_PIXEL = 0.003;
 
 export function isMobileExperience(): boolean {
@@ -109,6 +107,9 @@ export class Engine {
   private lastFrameTimestamp: number | null = null;
   private idleTime = 0;
   private avatarHeading = TOUR_POINTS.P0.defaultHeading;
+  private avatarLeadYaw = 0;
+  private avatarTurnWeight = 0;
+  private avatarTurnPhase = 0;
   private activeConnection: TourConnection | null = null;
   private followsDeviceDefaultFov = true;
   private running = false;
@@ -121,6 +122,8 @@ export class Engine {
   private transitionStyle: TransitionStyle = 'corridor';
   private alignStartYaw = 0;
   private alignStartPitch = 0;
+  private alignStartAvatarYaw = 0;
+  private alignStartLeadYaw = 0;
   private walkBaseFov = 75;
   private prepareMs: number | null = null;
   private lastWalkPercent = -1;
@@ -137,7 +140,9 @@ export class Engine {
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     this.renderer.domElement.setAttribute('role', 'presentation');
     this.camera.rotation.order = 'YXZ';
-    this.camera.position.set(0, CAMERA_HEIGHT, 0);
+    const initialOrbit = computeOrbitCamera(this.yaw, this.pitch);
+    this.camera.position.set(initialOrbit.x, initialOrbit.y, initialOrbit.z);
+    this.camera.rotation.set(initialOrbit.pitch, initialOrbit.yaw, 0, 'YXZ');
     this.panorama = new Panorama(TOUR_POINTS.P0, this.camera, this.reportPanoramaProgress);
     this.panorama.setActive(true);
     this.syncIdleAvatar();
@@ -173,7 +178,12 @@ export class Engine {
     if (!connection) throw new Error(`Não há ligação de ${this.pointId} para ${to}.`);
 
     const targetYaw = -connection.departureHeading * Math.PI / 180;
-    const alignSeconds = computeAlignDuration(shortestAngle(this.yaw, targetYaw), this.pitch);
+    const currentAvatarYaw = -this.avatarHeading * Math.PI / 180;
+    const alignSeconds = computeAlignDuration(
+      shortestAngle(this.yaw, targetYaw),
+      this.pitch,
+      shortestAngle(currentAvatarYaw, targetYaw),
+    );
     const timeline = new WalkTimeline(BASE_WALK_SECONDS / this.walkSpeed, alignSeconds);
     const next = new Panorama(TOUR_POINTS[to], this.camera, this.reportPanoramaProgress);
     next.setLoadMode(this.loadMode);
@@ -183,8 +193,9 @@ export class Engine {
     this.pendingPanorama = next;
     this.alignStartYaw = this.yaw;
     this.alignStartPitch = this.pitch;
+    this.alignStartAvatarYaw = currentAvatarYaw;
+    this.alignStartLeadYaw = this.avatarLeadYaw;
     this.walkBaseFov = this.camera.fov;
-    this.avatarHeading = connection.departureHeading;
     this.prepareMs = null;
     this.lastWalkPercent = -1;
     this.currentAct = null;
@@ -310,6 +321,9 @@ export class Engine {
     this.yaw = -defaultHeading * Math.PI / 180;
     this.pitch = 0;
     this.avatarHeading = defaultHeading;
+    this.avatarLeadYaw = 0;
+    this.avatarTurnWeight = 0;
+    this.avatarTurnPhase = 0;
     this.followsDeviceDefaultFov = true;
     this.updateFov(getDefaultFov());
     this.applyView();
@@ -385,7 +399,7 @@ export class Engine {
     this.lastPointerX = event.clientX;
     this.lastPointerY = event.clientY;
     this.yaw += dx * DRAG_RADIANS_PER_PIXEL * this.sensitivity;
-    this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch + dy * DRAG_RADIANS_PER_PIXEL * this.sensitivity));
+    this.pitch = Math.max(-MAX_ORBIT_PITCH, Math.min(MAX_ORBIT_PITCH, this.pitch + dy * DRAG_RADIANS_PER_PIXEL * this.sensitivity));
     this.applyView();
     event.preventDefault();
   };
@@ -405,41 +419,30 @@ export class Engine {
     this.setFov(this.camera.fov + event.deltaY * multiplier * 0.03);
   };
 
-  private updateAvatarAisleChoice(): void {
-    if (this.timeline) return;
-    const point = TOUR_POINTS[this.pointId];
-    const candidates = [
-      point.defaultHeading,
-      ...point.connections.map((c) => c.departureHeading),
-    ];
-    let best = candidates[0];
-    for (const candidate of candidates) {
-      if (headingDistance(this.heading, candidate) < headingDistance(this.heading, best)) {
-        best = candidate;
-      }
-    }
-    if (shouldSwapAvatarHeading(this.heading, this.avatarHeading, best)) {
-      this.avatarHeading = best;
-    }
+  private applyOrbitCamera(distance = AVATAR_IDLE_DISTANCE): void {
+    const orbit = computeOrbitCamera(this.yaw, this.pitch, distance);
+    this.pitch = orbit.pitch;
+    this.camera.position.set(orbit.x, orbit.y, orbit.z);
+    this.camera.rotation.set(orbit.pitch, orbit.yaw, 0, 'YXZ');
+    this.panorama.syncCamera();
   }
 
-  private syncIdleAvatar(): void {
-    const yaw = -this.avatarHeading * Math.PI / 180;
+  private syncIdleAvatar(walkWeight = 0, stridePhase = 0, lookYaw = 0, lookPitch = 0): void {
     this.avatar.update({
-      x: -Math.sin(yaw) * AVATAR_IDLE_DISTANCE + Math.cos(yaw) * AVATAR_LATERAL_OFFSET,
-      z: -Math.cos(yaw) * AVATAR_IDLE_DISTANCE - Math.sin(yaw) * AVATAR_LATERAL_OFFSET,
+      x: 0,
+      z: 0,
       headingDeg: this.avatarHeading,
-      walkWeight: 0,
-      stridePhase: 0,
+      walkWeight,
+      stridePhase,
       idleTime: this.idleTime,
+      lookYaw,
+      lookPitch,
     });
   }
 
   private applyView(): void {
     this.yaw = ((this.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
-    this.camera.position.set(0, CAMERA_HEIGHT, 0);
-    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-    this.updateAvatarAisleChoice();
+    this.applyOrbitCamera();
     this.panorama.viewChanged();
     this.emitView();
     if (!this.timeline && getAvailableConnection(this.pointId, this.heading) !== this.activeConnection) {
@@ -502,7 +505,7 @@ export class Engine {
     if (!this.timeline && (this.joystickX !== 0 || this.joystickY !== 0)) {
       const rotation = cameraRotationDelta(this.joystickX, this.joystickY, elapsed, this.sensitivity);
       this.yaw += rotation.yaw;
-      this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch + rotation.pitch));
+      this.pitch = Math.max(-MAX_ORBIT_PITCH, Math.min(MAX_ORBIT_PITCH, this.pitch + rotation.pitch));
       this.applyView();
     }
 
@@ -512,7 +515,21 @@ export class Engine {
     if (this.timeline && this.timeline.phase !== 'loading') {
       this.renderWalkFrame(elapsed);
     } else {
-      this.syncIdleAvatar();
+      if (!this.timeline) {
+        const follow = stepAvatarFollow(
+          -this.avatarHeading * Math.PI / 180,
+          this.yaw,
+          elapsed,
+          this.avatarTurnWeight,
+          this.avatarTurnPhase,
+        );
+        this.avatarHeading = ((-follow.avatarYaw * 180 / Math.PI) % 360 + 360) % 360;
+        this.avatarLeadYaw = follow.leadYaw;
+        this.avatarTurnWeight = follow.turnStepWeight;
+        this.avatarTurnPhase = follow.turnStridePhase;
+      }
+      this.panorama.syncCamera();
+      this.syncIdleAvatar(this.avatarTurnWeight, this.avatarTurnPhase, this.avatarLeadYaw, this.pitch);
       this.renderer.render(this.panorama.scene, this.camera);
       this.renderAvatarOverlay();
     }
@@ -539,14 +556,28 @@ export class Engine {
     if (timeline.phase === 'aligning') {
       const t = smoothstep(timeline.progress);
       const targetYaw = -connection.departureHeading * Math.PI / 180;
+      const avatarDelta = shortestAngle(this.alignStartAvatarYaw, targetYaw);
+      const avatarYaw = this.alignStartAvatarYaw + avatarDelta * t;
+      this.avatarHeading = ((-avatarYaw * 180 / Math.PI) % 360 + 360) % 360;
+
       this.yaw = this.alignStartYaw + shortestAngle(this.alignStartYaw, targetYaw) * t;
       this.pitch = this.alignStartPitch * (1 - t);
       this.applyView();
-      this.syncIdleAvatar();
+
+      const turnRatio = Math.min(1, Math.abs(avatarDelta) / (Math.PI / 3));
+      const pivotWeight = Math.max(
+        this.avatarTurnWeight * (1 - t),
+        0.34 * turnRatio * Math.sin(Math.PI * timeline.progress),
+      );
+      this.syncIdleAvatar(pivotWeight, timeline.progress * Math.PI, this.alignStartLeadYaw * (1 - t), this.pitch);
       this.renderer.render(this.panorama.scene, this.camera);
       this.renderAvatarOverlay();
 
       if (finished) {
+        this.avatarHeading = connection.departureHeading;
+        this.avatarLeadYaw = 0;
+        this.avatarTurnWeight = 0;
+        this.avatarTurnPhase = 0;
         timeline.next();
         this.currentAct = 1;
         this.emitTour();
@@ -554,7 +585,7 @@ export class Engine {
       return;
     }
 
-    // Fase 'walking': coreografia contínua em 3 atos com projeção 3D e avatar articulado.
+    // Fase 'walking': coreografia contínua em 3 atos com projeção 3D e avatar articulado no centro (0, 0, 0).
     const sample = sampleCorridorWalk(timeline.progress, this.transitionStyle);
     const depYaw = -connection.departureHeading * Math.PI / 180;
     const arrYaw = -connection.arrivalHeading * Math.PI / 180;
@@ -566,7 +597,12 @@ export class Engine {
 
     const rightX = Math.cos(currentYaw);
     const rightZ = -Math.sin(currentYaw);
-    this.camera.position.set(rightX * sample.bobX, CAMERA_HEIGHT + sample.bobY, rightZ * sample.bobX);
+    const orbit = computeOrbitCamera(currentYaw, 0, sample.avatarDistance);
+    this.camera.position.set(
+      orbit.x + rightX * sample.bobX,
+      orbit.y + sample.bobY,
+      orbit.z + rightZ * sample.bobX,
+    );
     this.camera.rotation.set(0, currentYaw, 0, 'YXZ');
     this.yaw = currentYaw;
     this.pitch = 0;
@@ -586,8 +622,8 @@ export class Engine {
     });
 
     this.avatar.update({
-      x: -Math.sin(currentYaw) * sample.avatarDistance + rightX * AVATAR_LATERAL_OFFSET,
-      z: -Math.cos(currentYaw) * sample.avatarDistance + rightZ * AVATAR_LATERAL_OFFSET,
+      x: 0,
+      z: 0,
       headingDeg: currentHeading,
       walkWeight: sample.avatarWalkWeight,
       stridePhase: sample.stridePhase,
@@ -612,6 +648,9 @@ export class Engine {
     this.yaw = arrYaw;
     this.pitch = 0;
     this.avatarHeading = connection.arrivalHeading;
+    this.avatarLeadYaw = 0;
+    this.avatarTurnWeight = 0;
+    this.avatarTurnPhase = 0;
     const restoredFov = this.followsDeviceDefaultFov ? getDefaultFov() : this.walkBaseFov;
     this.updateFov(restoredFov, MIN_FOV);
     this.applyView();
