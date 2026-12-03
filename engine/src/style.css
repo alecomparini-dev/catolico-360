@@ -242,8 +242,8 @@ html, body, #app {
 .mobile-experience .joystick {
   position: fixed;
   z-index: 2;
-  bottom: calc(30px + env(safe-area-inset-bottom));
-  left: calc(18px + env(safe-area-inset-left));
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  left: calc(8px + env(safe-area-inset-left));
   display: block;
   width: clamp(88px, 28vh, 116px);
   height: clamp(88px, 28vh, 116px);
@@ -371,4 +371,40 @@ html, body, #app {
 
 @media (orientation: portrait) {
   .mobile-experience .rotate-prompt { display: flex; }
+}
+
+/* Oculta as informações da tela mantendo os elementos no DOM e a navegação do avatar ativa. */
+.hud-hidden::before,
+.hud-hidden::after,
+.hud-hidden .topbar,
+.hud-hidden .readouts,
+.hud-hidden .settings,
+.hud-hidden #route-info,
+.hud-hidden .joystick__caption {
+  display: none;
+}
+
+.hud-hidden .bottom-bar {
+  margin-top: auto;
+  grid-template-columns: minmax(150px, 210px);
+  justify-content: center;
+}
+
+.hud-hidden.settings-visible .settings {
+  display: block;
+}
+
+@media (min-width: 781px) {
+  .hud-hidden.settings-visible .bottom-bar {
+    grid-template-columns: minmax(0, 1fr) minmax(150px, 210px) minmax(0, 1fr);
+  }
+
+  .hud-hidden.settings-visible .route {
+    grid-column: 2;
+  }
+
+  .hud-hidden.settings-visible .settings {
+    grid-column: 3;
+    justify-self: end;
+  }
 }
