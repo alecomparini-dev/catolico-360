@@ -1,5 +1,7 @@
 import { PerspectiveCamera, WebGLRenderer } from 'three';
+import { Avatar } from './Avatar';
 import { cameraRotationDelta } from './CameraJoystick';
+import { CorridorWalk } from './CorridorWalk';
 import { FpsMeter } from './FpsMeter';
 import { Panorama, type LoadMode, type PanoramaProgress } from './Panorama';
 import {
@@ -7,10 +9,25 @@ import {
   getAvailableConnection,
   getConnection,
   getNearestConnection,
+  headingDistance,
   type PointId,
   type TourConnection,
   type TourPoint,
 } from './Tour';
+import {
+  AVATAR_IDLE_DISTANCE,
+  AVATAR_LATERAL_OFFSET,
+  BASE_WALK_SECONDS,
+  CAMERA_HEIGHT,
+  WalkTimeline,
+  computeAlignDuration,
+  sampleCorridorWalk,
+  shortestAngle,
+  shouldSwapAvatarHeading,
+  smoothstep,
+  type TransitionStyle,
+  type WalkPhase,
+} from './WalkMath';
 
 export interface EngineMetrics {
   fps: number;
@@ -35,6 +52,11 @@ export interface TourState {
   nearestConnection: TourConnection | null;
   ready: boolean;
   loading: boolean;
+  phase: WalkPhase;
+  act: 1 | 2 | 3 | null;
+  destination: PointId | null;
+  progress: number;
+  prepareMs: number | null;
 }
 
 const MAX_PIXEL_RATIO = 2;
@@ -43,6 +65,7 @@ const MOBILE_VIEWPORT_MAX_SHORT_SIDE = 600;
 const MOBILE_VIEWPORT_MAX_LONG_SIDE = 1200;
 const MIN_FOV = 45;
 const MAX_FOV = 90;
+const MIN_WALK_FOV = 32;
 const MAX_PITCH = Math.PI / 2 - 0.005;
 const DRAG_RADIANS_PER_PIXEL = 0.003;
 
@@ -68,6 +91,8 @@ export class Engine {
   private readonly renderer: WebGLRenderer;
   private readonly camera = new PerspectiveCamera(getDefaultFov(), 1, 0.1, 100);
   private readonly fpsMeter = new FpsMeter();
+  private readonly corridorWalk = new CorridorWalk();
+  private readonly avatar = new Avatar();
   private panorama: Panorama;
   private pendingPanorama: Panorama | null = null;
   private readonly resizeObserver: ResizeObserver;
@@ -82,10 +107,24 @@ export class Engine {
   private joystickX = 0;
   private joystickY = 0;
   private lastFrameTimestamp: number | null = null;
+  private idleTime = 0;
+  private avatarHeading = TOUR_POINTS.P0.defaultHeading;
   private activeConnection: TourConnection | null = null;
   private followsDeviceDefaultFov = true;
   private running = false;
   private disposed = false;
+
+  private timeline: WalkTimeline | null = null;
+  private walkingConnection: TourConnection | null = null;
+  private resolveWalk: (() => void) | null = null;
+  private walkSpeed = 1;
+  private transitionStyle: TransitionStyle = 'corridor';
+  private alignStartYaw = 0;
+  private alignStartPitch = 0;
+  private walkBaseFov = 75;
+  private prepareMs: number | null = null;
+  private lastWalkPercent = -1;
+  private currentAct: 1 | 2 | 3 | null = null;
 
   constructor(
     private readonly viewport: HTMLElement,
@@ -98,8 +137,10 @@ export class Engine {
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     this.renderer.domElement.setAttribute('role', 'presentation');
     this.camera.rotation.order = 'YXZ';
+    this.camera.position.set(0, CAMERA_HEIGHT, 0);
     this.panorama = new Panorama(TOUR_POINTS.P0, this.camera, this.reportPanoramaProgress);
     this.panorama.setActive(true);
+    this.syncIdleAvatar();
 
     this.viewport.appendChild(this.renderer.domElement);
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
@@ -127,37 +168,66 @@ export class Engine {
   }
 
   async navigate(to: PointId): Promise<void> {
-    if (this.disposed || this.pendingPanorama) return;
+    if (this.disposed || this.timeline || !this.panorama.isPreviewReady) return;
     const connection = getConnection(this.pointId, to);
     if (!connection) throw new Error(`Não há ligação de ${this.pointId} para ${to}.`);
 
+    const targetYaw = -connection.departureHeading * Math.PI / 180;
+    const alignSeconds = computeAlignDuration(shortestAngle(this.yaw, targetYaw), this.pitch);
+    const timeline = new WalkTimeline(BASE_WALK_SECONDS / this.walkSpeed, alignSeconds);
     const next = new Panorama(TOUR_POINTS[to], this.camera, this.reportPanoramaProgress);
     next.setLoadMode(this.loadMode);
+
+    this.timeline = timeline;
+    this.walkingConnection = connection;
     this.pendingPanorama = next;
+    this.alignStartYaw = this.yaw;
+    this.alignStartPitch = this.pitch;
+    this.walkBaseFov = this.camera.fov;
+    this.avatarHeading = connection.departureHeading;
+    this.prepareMs = null;
+    this.lastWalkPercent = -1;
+    this.currentAct = null;
+    this.joystickX = 0;
+    this.joystickY = 0;
+
+    if (this.activePointer !== null) {
+      const pointer = this.activePointer;
+      this.activePointer = null;
+      if (this.renderer.domElement.hasPointerCapture(pointer)) {
+        this.renderer.domElement.releasePointerCapture(pointer);
+      }
+    }
+
+    this.panorama.setActive(false);
     this.onPanoramaProgress(next.progress);
     this.emitTour();
 
     try {
-      await next.loadPreview();
+      const startedAt = performance.now();
+      await next.prepareArrival(this.renderer, connection.arrivalHeading);
       if (this.disposed) {
         next.dispose();
         return;
       }
 
-      const previous = this.panorama;
-      this.panorama = next;
-      this.pendingPanorama = null;
-      this.pointId = to;
-      this.yaw = -connection.arrivalHeading * Math.PI / 180;
-      this.pitch = 0;
-      this.applyView();
-      next.setActive(true);
-      previous.dispose();
+      for (const tex of this.panorama.getFaceTextures()) {
+        this.renderer.initTexture(tex);
+      }
+      this.prepareMs = performance.now() - startedAt;
+      timeline.start();
       this.emitTour();
+      await new Promise<void>((resolve) => {
+        this.resolveWalk = resolve;
+      });
     } catch (cause) {
       next.dispose();
       this.pendingPanorama = null;
+      this.timeline = null;
+      this.walkingConnection = null;
+      this.currentAct = null;
       if (!this.disposed) {
+        this.panorama.setActive(true);
         this.onPanoramaProgress(this.panorama.progress);
         this.emitTour();
       }
@@ -166,6 +236,7 @@ export class Engine {
   }
 
   async walk(): Promise<void> {
+    if (this.timeline || !this.panorama.isPreviewReady) return;
     const connection = getAvailableConnection(this.pointId, this.heading);
     if (connection) await this.navigate(connection.to);
   }
@@ -179,6 +250,11 @@ export class Engine {
   }
 
   setJoystick(x: number, y: number): void {
+    if (this.timeline) {
+      this.joystickX = 0;
+      this.joystickY = 0;
+      return;
+    }
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const length = Math.hypot(x, y);
     const scale = length > 1 ? 1 / length : 1;
@@ -187,14 +263,14 @@ export class Engine {
   }
 
   setFov(value: number): void {
-    if (!Number.isFinite(value)) return;
+    if (this.timeline || !Number.isFinite(value)) return;
     this.followsDeviceDefaultFov = false;
-    this.updateFov(value);
+    this.updateFov(value, MIN_FOV);
   }
 
-  private updateFov(value: number): void {
+  private updateFov(value: number, minAllowed = MIN_FOV): void {
     if (!Number.isFinite(value)) return;
-    this.camera.fov = Math.max(MIN_FOV, Math.min(MAX_FOV, value));
+    this.camera.fov = Math.max(minAllowed, Math.min(MAX_FOV, value));
     this.camera.updateProjectionMatrix();
     this.panorama.viewChanged();
     this.emitView();
@@ -212,9 +288,28 @@ export class Engine {
     this.pendingPanorama?.setLoadMode(mode);
   }
 
+  setWalkSpeed(value: number): void {
+    if (!this.timeline && Number.isFinite(value)) {
+      this.walkSpeed = Math.max(0.5, Math.min(1.6, value));
+    }
+  }
+
+  setTransitionStyle(style: TransitionStyle): void {
+    if (!this.timeline && (style === 'corridor' || style === 'zoom')) {
+      this.transitionStyle = style;
+    }
+  }
+
+  setAvatarVisible(visible: boolean): void {
+    this.avatar.setVisible(visible);
+  }
+
   resetView(): void {
-    this.yaw = -TOUR_POINTS[this.pointId].defaultHeading * Math.PI / 180;
+    if (this.timeline) return;
+    const defaultHeading = TOUR_POINTS[this.pointId].defaultHeading;
+    this.yaw = -defaultHeading * Math.PI / 180;
     this.pitch = 0;
+    this.avatarHeading = defaultHeading;
     this.followsDeviceDefaultFov = true;
     this.updateFov(getDefaultFov());
     this.applyView();
@@ -239,6 +334,12 @@ export class Engine {
     this.panorama.dispose();
     this.pendingPanorama?.dispose();
     this.pendingPanorama = null;
+    this.corridorWalk.dispose();
+    this.avatar.dispose();
+    this.timeline = null;
+    this.walkingConnection = null;
+    this.resolveWalk?.();
+    this.resolveWalk = null;
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -251,7 +352,7 @@ export class Engine {
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
     this.renderer.setSize(width, height, false);
-    if (this.followsDeviceDefaultFov) {
+    if (this.followsDeviceDefaultFov && !this.timeline) {
       const defaultFov = getDefaultFov();
       if (this.camera.fov !== defaultFov) this.updateFov(defaultFov);
     }
@@ -269,7 +370,7 @@ export class Engine {
   };
 
   private readonly onPointerDown = (event: PointerEvent): void => {
-    if (this.activePointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (this.timeline || this.activePointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
     this.activePointer = event.pointerId;
     this.lastPointerX = event.clientX;
     this.lastPointerY = event.clientY;
@@ -278,7 +379,7 @@ export class Engine {
   };
 
   private readonly onPointerMove = (event: PointerEvent): void => {
-    if (event.pointerId !== this.activePointer) return;
+    if (this.timeline || event.pointerId !== this.activePointer) return;
     const dx = event.clientX - this.lastPointerX;
     const dy = event.clientY - this.lastPointerY;
     this.lastPointerX = event.clientX;
@@ -299,16 +400,51 @@ export class Engine {
 
   private readonly onWheel = (event: WheelEvent): void => {
     event.preventDefault();
+    if (this.timeline) return;
     const multiplier = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 12 : 1;
     this.setFov(this.camera.fov + event.deltaY * multiplier * 0.03);
   };
 
+  private updateAvatarAisleChoice(): void {
+    if (this.timeline) return;
+    const point = TOUR_POINTS[this.pointId];
+    const candidates = [
+      point.defaultHeading,
+      ...point.connections.map((c) => c.departureHeading),
+    ];
+    let best = candidates[0];
+    for (const candidate of candidates) {
+      if (headingDistance(this.heading, candidate) < headingDistance(this.heading, best)) {
+        best = candidate;
+      }
+    }
+    if (shouldSwapAvatarHeading(this.heading, this.avatarHeading, best)) {
+      this.avatarHeading = best;
+    }
+  }
+
+  private syncIdleAvatar(): void {
+    const yaw = -this.avatarHeading * Math.PI / 180;
+    this.avatar.update({
+      x: -Math.sin(yaw) * AVATAR_IDLE_DISTANCE + Math.cos(yaw) * AVATAR_LATERAL_OFFSET,
+      z: -Math.cos(yaw) * AVATAR_IDLE_DISTANCE - Math.sin(yaw) * AVATAR_LATERAL_OFFSET,
+      headingDeg: this.avatarHeading,
+      walkWeight: 0,
+      stridePhase: 0,
+      idleTime: this.idleTime,
+    });
+  }
+
   private applyView(): void {
     this.yaw = ((this.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+    this.camera.position.set(0, CAMERA_HEIGHT, 0);
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    this.updateAvatarAisleChoice();
     this.panorama.viewChanged();
     this.emitView();
-    if (getAvailableConnection(this.pointId, this.heading) !== this.activeConnection) this.emitTour();
+    if (!this.timeline && getAvailableConnection(this.pointId, this.heading) !== this.activeConnection) {
+      this.emitTour();
+    }
   }
 
   private get heading(): number {
@@ -329,12 +465,18 @@ export class Engine {
     const point = TOUR_POINTS[this.pointId];
     const connection = getAvailableConnection(this.pointId, this.heading);
     this.activeConnection = connection;
+    const phase = this.timeline?.phase ?? 'idle';
     this.onTourChange({
       point,
       connection,
       nearestConnection: getNearestConnection(this.pointId, this.heading),
       ready: this.panorama.isPreviewReady,
       loading: this.pendingPanorama !== null,
+      phase,
+      act: phase === 'walking' ? this.currentAct : null,
+      destination: this.walkingConnection?.to ?? null,
+      progress: phase === 'walking' ? this.timeline!.progress : 0,
+      prepareMs: this.prepareMs,
     });
   }
 
@@ -343,17 +485,38 @@ export class Engine {
     if (!this.disposed && progress.pointId === visibleId) this.onPanoramaProgress(progress);
   };
 
+  private renderAvatarOverlay(): void {
+    if (!this.avatar.isVisible) return;
+    const previousAutoClear = this.renderer.autoClear;
+    this.renderer.autoClear = false;
+    this.renderer.clearDepth();
+    this.renderer.render(this.avatar.scene, this.camera);
+    this.renderer.autoClear = previousAutoClear;
+  }
+
   private readonly frame = (timestamp: number): void => {
     const elapsed = this.lastFrameTimestamp === null ? 0 : Math.min(0.05, (timestamp - this.lastFrameTimestamp) / 1000);
     this.lastFrameTimestamp = timestamp;
-    if (this.joystickX !== 0 || this.joystickY !== 0) {
+    this.idleTime += elapsed;
+
+    if (!this.timeline && (this.joystickX !== 0 || this.joystickY !== 0)) {
       const rotation = cameraRotationDelta(this.joystickX, this.joystickY, elapsed, this.sensitivity);
       this.yaw += rotation.yaw;
-      this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH,
-        this.pitch + rotation.pitch));
+      this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch + rotation.pitch));
       this.applyView();
     }
-    this.renderer.render(this.panorama.scene, this.camera);
+
+    this.renderer.info.autoReset = false;
+    this.renderer.info.reset();
+
+    if (this.timeline && this.timeline.phase !== 'loading') {
+      this.renderWalkFrame(elapsed);
+    } else {
+      this.syncIdleAvatar();
+      this.renderer.render(this.panorama.scene, this.camera);
+      this.renderAvatarOverlay();
+    }
+
     const fps = this.fpsMeter.frame(timestamp);
     if (fps === null) return;
     this.onMetrics({
@@ -365,4 +528,106 @@ export class Engine {
       textures: this.renderer.info.memory.textures,
     });
   };
+
+  private renderWalkFrame(elapsed: number): void {
+    const timeline = this.timeline!;
+    const connection = this.walkingConnection!;
+    const next = this.pendingPanorama!;
+    const portrait = isMobileExperience() && window.innerWidth <= window.innerHeight;
+    const finished = timeline.advance(portrait ? 0 : elapsed);
+
+    if (timeline.phase === 'aligning') {
+      const t = smoothstep(timeline.progress);
+      const targetYaw = -connection.departureHeading * Math.PI / 180;
+      this.yaw = this.alignStartYaw + shortestAngle(this.alignStartYaw, targetYaw) * t;
+      this.pitch = this.alignStartPitch * (1 - t);
+      this.applyView();
+      this.syncIdleAvatar();
+      this.renderer.render(this.panorama.scene, this.camera);
+      this.renderAvatarOverlay();
+
+      if (finished) {
+        timeline.next();
+        this.currentAct = 1;
+        this.emitTour();
+      }
+      return;
+    }
+
+    // Fase 'walking': coreografia contínua em 3 atos com projeção 3D e avatar articulado.
+    const sample = sampleCorridorWalk(timeline.progress, this.transitionStyle);
+    const depYaw = -connection.departureHeading * Math.PI / 180;
+    const arrYaw = -connection.arrivalHeading * Math.PI / 180;
+    const currentYaw = depYaw + shortestAngle(depYaw, arrYaw) * sample.blend;
+    const currentHeading = ((-currentYaw * 180 / Math.PI) % 360 + 360) % 360;
+
+    const baseFov = this.followsDeviceDefaultFov ? getDefaultFov() : this.walkBaseFov;
+    this.updateFov(baseFov + sample.fovDelta, MIN_WALK_FOV);
+
+    const rightX = Math.cos(currentYaw);
+    const rightZ = -Math.sin(currentYaw);
+    this.camera.position.set(rightX * sample.bobX, CAMERA_HEIGHT + sample.bobY, rightZ * sample.bobX);
+    this.camera.rotation.set(0, currentYaw, 0, 'YXZ');
+    this.yaw = currentYaw;
+    this.pitch = 0;
+
+    const yawA = (-connection.departureHeading - this.panorama.point.panoramaYaw) * Math.PI / 180;
+    const yawB = (-connection.arrivalHeading - next.point.panoramaYaw) * Math.PI / 180;
+
+    this.corridorWalk.render(this.renderer, {
+      facesA: this.panorama.getFaceTextures(),
+      facesB: next.getFaceTextures(),
+      yawA,
+      yawB,
+      fov: this.camera.fov,
+      aspect: this.camera.aspect,
+      style: this.transitionStyle,
+      sample,
+    });
+
+    this.avatar.update({
+      x: -Math.sin(currentYaw) * sample.avatarDistance + rightX * AVATAR_LATERAL_OFFSET,
+      z: -Math.cos(currentYaw) * sample.avatarDistance + rightZ * AVATAR_LATERAL_OFFSET,
+      headingDeg: currentHeading,
+      walkWeight: sample.avatarWalkWeight,
+      stridePhase: sample.stridePhase,
+      idleTime: this.idleTime,
+    });
+    this.renderAvatarOverlay();
+
+    const percent = Math.floor(timeline.progress * 100);
+    if (percent !== this.lastWalkPercent || sample.act !== this.currentAct) {
+      this.lastWalkPercent = percent;
+      this.currentAct = sample.act;
+      this.emitTour();
+    }
+
+    if (!finished) return;
+
+    // Chegada exata em zOffsetB = 0: troca indetectável para o cubemap 360° de destino.
+    const previous = this.panorama;
+    this.panorama = next;
+    this.pendingPanorama = null;
+    this.pointId = connection.to;
+    this.yaw = arrYaw;
+    this.pitch = 0;
+    this.avatarHeading = connection.arrivalHeading;
+    const restoredFov = this.followsDeviceDefaultFov ? getDefaultFov() : this.walkBaseFov;
+    this.updateFov(restoredFov, MIN_FOV);
+    this.applyView();
+    this.syncIdleAvatar();
+    this.panorama.setActive(true);
+    previous.dispose();
+    this.onPanoramaProgress(this.panorama.progress);
+
+    timeline.next();
+    this.timeline = null;
+    this.walkingConnection = null;
+    this.currentAct = null;
+    this.joystickX = 0;
+    this.joystickY = 0;
+    this.resolveWalk?.();
+    this.resolveWalk = null;
+    this.emitTour();
+  }
 }

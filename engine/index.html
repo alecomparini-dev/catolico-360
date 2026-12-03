@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0d1119" />
-    <title>Católico360 Engine — Controles virtuais · Degrau 4</title>
+    <title>Católico360 Engine — Caminhada 3D e Avatar · Degraus 5 e 6</title>
   </head>
   <body>
     <main id="app">
@@ -12,11 +12,11 @@
       <div class="overlay">
         <header class="topbar">
           <div class="identity">
-            <span class="identity__eyebrow">Católico360 Engine · Degrau 04</span>
+            <span class="identity__eyebrow">Católico360 Engine · Degraus 05 + 06</span>
             <h1><b id="point-id">P0</b> <span id="point-name">Entrada da igreja</span></h1>
             <p id="point-description">Vista da entrada pelo corredor central em direção ao altar</p>
           </div>
-            <p class="hint"><span class="hint__desktop">Arraste para olhar ao redor <span>·</span> Use a roda do mouse para ajustar o campo de visão</span><span class="hint__mobile">Arraste a imagem ou use o joystick para olhar · Botão: caminhar</span></p>
+          <p class="hint"><span class="hint__desktop">Arraste para olhar ao redor <span>·</span> Use a roda do mouse para ajustar o campo de visão</span><span class="hint__mobile">Arraste a imagem ou use o joystick para olhar · Botão: caminhar</span></p>
         </header>
         <div id="joystick" class="joystick" role="group" aria-label="Joystick da câmera. Mova para olhar ao redor.">
           <span class="joystick__cross" aria-hidden="true">+</span>
@@ -28,9 +28,11 @@
             <output id="direction" class="direction" aria-label="Orientação da câmera">P0 · rumo 000° (0° = altar) · inclinação +0°</output>
             <output id="quality" class="quality" aria-label="Carregamento do panorama">Carregando prévia do P0…</output>
             <output id="metrics" class="metrics" aria-label="Métricas de desempenho">Preparando cena…</output>
+            <output id="walk-metrics" class="quality" aria-label="Modo da caminhada">Corredor 3D + Avatar · zero fotos intermediárias</output>
           </div>
           <nav class="route" aria-label="Ligação entre pontos">
             <p id="route-info" role="status" aria-live="polite">Preparando P0…</p>
+            <progress id="walk-progress" max="100" value="0" aria-label="Progresso da caminhada" hidden></progress>
             <button id="travel" type="button" disabled><span class="route__icon" aria-hidden="true">↑</span><span id="travel-label">Aguarde</span></button>
           </nav>
           <details class="settings">
@@ -44,6 +46,22 @@
               <select id="load-mode">
                 <option value="visible">Conforme o campo de visão</option>
                 <option value="all">Todas as faces</option>
+              </select>
+              <label for="walk-style">Estilo da caminhada</label>
+              <select id="walk-style">
+                <option value="corridor" selected>Corredor 3D + Avatar (Recomendado)</option>
+                <option value="zoom">Zoom + Corte suave (Comparação)</option>
+              </select>
+              <label for="walk-speed">Velocidade da caminhada</label>
+              <select id="walk-speed">
+                <option value="0.8">Calma · 0,8×</option>
+                <option value="1" selected>Normal · 1,0×</option>
+                <option value="1.25">Rápida · 1,25×</option>
+              </select>
+              <label for="avatar-visibility">Avatar em 3ª pessoa</label>
+              <select id="avatar-visibility">
+                <option value="visible" selected>Visível no corredor</option>
+                <option value="hidden">Oculto (apenas câmera)</option>
               </select>
               <button id="reset-view" type="button">Restaurar vista do ponto</button>
             </div>

@@ -12,9 +12,11 @@ import {
   SRGBColorSpace,
   Texture,
   Vector3,
+  type WebGLRenderer,
 } from 'three';
 import { ResourceScope, type DisposableResource } from './ResourceScope';
 import type { TourPoint } from './Tour';
+import { CAMERA_HEIGHT } from './WalkMath';
 
 type FaceState = 'waiting' | 'preview' | 'loading' | 'full' | 'failed';
 export type LoadMode = 'visible' | 'all';
@@ -66,9 +68,10 @@ export class Panorama {
     this.states = point.panorama.map(() => 'waiting');
     this.faceTextures = point.panorama.map(() => null);
     this.scene.background = new Color(0x0d1119);
-    const geometry = this.resources.track(new BoxGeometry(10, 10, 10));
+    const geometry = this.resources.track(new BoxGeometry(40, 40, 40));
     this.materials = point.panorama.map(() => this.resources.track(new MeshBasicMaterial({ side: BackSide, depthWrite: false })));
     this.mesh = new Mesh(geometry, this.materials);
+    this.mesh.position.y = CAMERA_HEIGHT;
     this.mesh.rotation.y = point.panoramaYaw * Math.PI / 180;
     this.inverseOrientation.copy(this.mesh.quaternion).invert();
     this.mesh.visible = false;
@@ -107,6 +110,39 @@ export class Panorama {
     this.mode = mode;
     this.emitProgress();
     this.pump();
+  }
+
+  /** Garante a prévia e refina antecipadamente as faces visíveis na direção de chegada para evitar troca borrada. */
+  async prepareArrival(renderer: WebGLRenderer, arrivalHeading: number): Promise<void> {
+    await this.loadPreview();
+    if (this.disposed) return;
+
+    const savedQuaternion = this.camera.quaternion.clone();
+    const arrivalYaw = -arrivalHeading * Math.PI / 180;
+    this.camera.rotation.set(0, arrivalYaw, 0, 'YXZ');
+    const priorityFaces = this.visibleFaces();
+    this.camera.quaternion.copy(savedQuaternion);
+
+    const targets = priorityFaces.slice(0, 4);
+    for (let i = 0; i < targets.length && !this.disposed; i += 2) {
+      const batch: Promise<void>[] = [];
+      for (const faceIndex of targets.slice(i, i + 2)) {
+        if (this.states[faceIndex] !== 'preview') continue;
+        this.states[faceIndex] = 'loading';
+        this.activeLoads += 1;
+        batch.push(this.loadFullFace(faceIndex));
+      }
+      await Promise.all(batch);
+    }
+
+    if (this.disposed) return;
+    for (const face of this.faceTextures) {
+      if (face) renderer.initTexture(face.texture);
+    }
+  }
+
+  getFaceTextures(): readonly Texture[] {
+    return this.materials.map((material) => material.map!);
   }
 
   setActive(active: boolean): void {
@@ -245,7 +281,12 @@ export class Panorama {
     const counts = this.point.panorama.map(() => 0);
     for (const y of [-1, -0.5, 0, 0.5, 1]) {
       for (const x of [-1, -0.5, 0, 0.5, 1]) {
-        this.ray.set(x, y, 0.5).unproject(this.camera).normalize().applyQuaternion(this.inverseOrientation);
+        this.ray
+          .set(x, y, 0.5)
+          .unproject(this.camera)
+          .sub(this.camera.position)
+          .normalize()
+          .applyQuaternion(this.inverseOrientation);
         const { x: dx, y: dy, z: dz } = this.ray;
         const ax = Math.abs(dx);
         const ay = Math.abs(dy);
