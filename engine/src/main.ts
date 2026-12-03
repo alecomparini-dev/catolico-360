@@ -105,7 +105,7 @@ function showTour(value: TourState): void {
     'aria-label',
     busy
       ? `Caminhando até ${value.destination}. A câmera acompanha o avatar pelo corredor.`
-      : `Panorama 360 graus de ${value.point.name}. Arraste a imagem com o dedo ou mouse, ou use o joystick no celular para olhar.`,
+      : `Panorama 360 graus de ${value.point.name}. Arraste a imagem com o dedo ou mouse, ou use o joystick no celular para orbitar ao redor do avatar.`,
   );
 
   route.classList.toggle('route--available', !!value.connection && value.ready && !busy);

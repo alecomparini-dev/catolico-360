@@ -16,7 +16,6 @@ import {
 } from 'three';
 import { ResourceScope, type DisposableResource } from './ResourceScope';
 import type { TourPoint } from './Tour';
-import { CAMERA_HEIGHT } from './WalkMath';
 
 type FaceState = 'waiting' | 'preview' | 'loading' | 'full' | 'failed';
 export type LoadMode = 'visible' | 'all';
@@ -71,7 +70,7 @@ export class Panorama {
     const geometry = this.resources.track(new BoxGeometry(40, 40, 40));
     this.materials = point.panorama.map(() => this.resources.track(new MeshBasicMaterial({ side: BackSide, depthWrite: false })));
     this.mesh = new Mesh(geometry, this.materials);
-    this.mesh.position.y = CAMERA_HEIGHT;
+    this.mesh.position.copy(this.camera.position);
     this.mesh.rotation.y = point.panoramaYaw * Math.PI / 180;
     this.inverseOrientation.copy(this.mesh.quaternion).invert();
     this.mesh.visible = false;
@@ -167,7 +166,12 @@ export class Panorama {
     };
   }
 
+  syncCamera(): void {
+    this.mesh.position.copy(this.camera.position);
+  }
+
   viewChanged(): void {
+    this.mesh.position.copy(this.camera.position);
     this.pump();
   }
 

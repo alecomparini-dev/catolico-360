@@ -1,12 +1,32 @@
-import { headingDistance } from './Tour.ts';
-
 export type WalkPhase = 'idle' | 'loading' | 'aligning' | 'walking';
 export type TransitionStyle = 'corridor' | 'zoom';
 
 export const CAMERA_HEIGHT = 1.66;
-export const AVATAR_IDLE_DISTANCE = 1.08;
-export const AVATAR_LATERAL_OFFSET = -0.20;
+export const AVATAR_ORBIT_DISTANCE = 1.45;
+export const AVATAR_IDLE_DISTANCE = AVATAR_ORBIT_DISTANCE;
+export const MAX_ORBIT_PITCH = 78 * Math.PI / 180;
+export const MAX_AVATAR_TURN_LAG = 36 * Math.PI / 180;
 export const BASE_WALK_SECONDS = 2.55;
+
+const MIN_ORBIT_HORIZ_UP = 0.68;
+const MIN_ORBIT_HORIZ_DOWN = 0.45;
+const ORBIT_VERTICAL_SWING = 0.92;
+const AVATAR_TURN_FOLLOW_RATE = 5.6;
+
+export interface OrbitCameraPose {
+  x: number;
+  y: number;
+  z: number;
+  pitch: number;
+  yaw: number;
+}
+
+export interface AvatarFollowState {
+  avatarYaw: number;
+  leadYaw: number;
+  turnStepWeight: number;
+  turnStridePhase: number;
+}
 
 export interface CorridorSample {
   act: 1 | 2 | 3;
@@ -40,22 +60,85 @@ export function shortestAngle(from: number, to: number): number {
   return ((to - from + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
 }
 
-/** Alinhamento quase imediato quando a câmera já aponta para o corredor; suave quando está na borda do cone. */
-export function computeAlignDuration(yawDeltaRadians: number, pitchDeltaRadians: number): number {
-  const maxAngle = Math.hypot(yawDeltaRadians, pitchDeltaRadians);
-  const ratio = clamp01(maxAngle / (45 * Math.PI / 180));
-  return 0.08 + 0.32 * ratio;
+/**
+ * Calcula a pose da câmera orbital ao redor do avatar fixo em (0, 0, 0).
+ * Em inclinação neutra (pitch = 0), mantém altura exata CAMERA_HEIGHT e raio `distance`
+ * para encaixar sem salto visual na entrada e saída de `CorridorWalk`.
+ * Em inclinações extremas, preserva distância horizontal mínima e altura acima do piso.
+ */
+export function computeOrbitCamera(
+  yaw: number,
+  pitch: number,
+  distance = AVATAR_ORBIT_DISTANCE,
+): OrbitCameraPose {
+  const clampedPitch = Math.max(-MAX_ORBIT_PITCH, Math.min(MAX_ORBIT_PITCH, pitch));
+  const minHoriz = clampedPitch >= 0 ? MIN_ORBIT_HORIZ_UP : MIN_ORBIT_HORIZ_DOWN;
+  const horizRadius = minHoriz + Math.max(0, distance - minHoriz) * Math.cos(clampedPitch);
+  return {
+    x: Math.sin(yaw) * horizRadius,
+    y: CAMERA_HEIGHT - ORBIT_VERTICAL_SWING * Math.sin(clampedPitch),
+    z: Math.cos(yaw) * horizRadius,
+    pitch: clampedPitch,
+    yaw,
+  };
 }
 
-/** Troca o corredor de espera do avatar apenas quando tanto a posição antiga quanto a nova estão fora de quadro (>88°). */
-export function shouldSwapAvatarHeading(
-  cameraHeading: number,
-  currentAvatarHeading: number,
-  candidateHeading: number,
-): boolean {
-  if (currentAvatarHeading === candidateHeading) return false;
-  return headingDistance(cameraHeading, currentAvatarHeading) > 88
-    && headingDistance(cameraHeading, candidateHeading) < headingDistance(cameraHeading, currentAvatarHeading);
+/**
+ * Faz o avatar acompanhar organicamente o giro da câmera mantendo sempre as costas / 3-quartos
+ * voltados para a câmera: limita o atraso máximo em giros bruscos e aproxima suavemente até alinhar.
+ */
+export function stepAvatarFollow(
+  currentAvatarYaw: number,
+  targetCameraYaw: number,
+  elapsedSeconds: number,
+  prevTurnStepWeight = 0,
+  prevTurnStridePhase = 0,
+): AvatarFollowState {
+  let avatarYaw = currentAvatarYaw;
+  let delta = shortestAngle(avatarYaw, targetCameraYaw);
+  let pulled = 0;
+
+  if (Math.abs(delta) > MAX_AVATAR_TURN_LAG) {
+    pulled = delta - Math.sign(delta) * MAX_AVATAR_TURN_LAG;
+    avatarYaw += pulled;
+    delta = shortestAngle(avatarYaw, targetCameraYaw);
+  }
+
+  const dt = Math.max(0, Math.min(0.05, Number.isFinite(elapsedSeconds) ? elapsedSeconds : 0));
+  let moved = 0;
+  if (dt > 0) {
+    const factor = 1 - Math.exp(-AVATAR_TURN_FOLLOW_RATE * dt);
+    moved = delta * factor;
+    avatarYaw += moved;
+    delta = shortestAngle(avatarYaw, targetCameraYaw);
+  }
+
+  avatarYaw = ((avatarYaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+  const totalTurn = Math.abs(pulled + moved);
+  const angularSpeed = dt > 1e-4 ? totalTurn / dt : 0;
+  const targetWeight = clamp01((angularSpeed - 0.08) / 2.2) * 0.26;
+  const weightBlend = dt > 0 ? 1 - Math.exp(-12 * dt) : 0;
+  const turnStepWeight = prevTurnStepWeight + (targetWeight - prevTurnStepWeight) * weightBlend;
+  const turnStridePhase = (prevTurnStridePhase + totalTurn * 2.8) % (2 * Math.PI);
+
+  return {
+    avatarYaw,
+    leadYaw: delta,
+    turnStepWeight,
+    turnStridePhase,
+  };
+}
+
+/** Alinhamento rápido quando câmera e avatar já apontam ao corredor; suave quando o avatar gira o corpo (ex.: 180°). */
+export function computeAlignDuration(
+  yawDeltaRadians: number,
+  pitchDeltaRadians: number,
+  avatarYawDeltaRadians = 0,
+): number {
+  const cameraAngle = Math.hypot(yawDeltaRadians, pitchDeltaRadians);
+  const cameraRatio = clamp01(cameraAngle / (45 * Math.PI / 180));
+  const avatarRatio = clamp01(Math.abs(avatarYawDeltaRadians) / Math.PI);
+  return 0.08 + Math.max(0.32 * cameraRatio, 0.36 * avatarRatio);
 }
 
 /**

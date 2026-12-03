@@ -23,6 +23,8 @@ export interface AvatarPoseInput {
   walkWeight: number;
   stridePhase: number;
   idleTime: number;
+  lookYaw?: number;
+  lookPitch?: number;
 }
 
 function createContactShadowTexture(): CanvasTexture | null {
@@ -47,8 +49,8 @@ function createContactShadowTexture(): CanvasTexture | null {
 }
 
 /**
- * Avatar 3D em terceira pessoa (~1,56 m de altura para câmera sobre o ombro a 1,66 m, estilo God of War),
- * com malha suavizada para câmera próxima, sombra no piso y = 0 e animações de Idle e Walk.
+ * Avatar 3D em terceira pessoa (~1,56 m de altura) posicionado no centro (0, 0, 0) da órbita da câmera,
+ * com frente, perfil e costas modelados para rotação em 360°, sombra no piso y = 0 e animações de Idle e Walk.
  */
 export class Avatar {
   readonly scene = new Scene();
@@ -70,12 +72,12 @@ export class Avatar {
   private disposed = false;
 
   constructor() {
-    const hemiLight = new HemisphereLight(0xfff4e2, 0x7c6552, 1.28);
-    const keyLight = new DirectionalLight(0xfff8eb, 1.18);
-    keyLight.position.set(1.8, 4.2, 2.6);
-    const rimLight = new DirectionalLight(0xdce8f5, 0.52);
-    rimLight.position.set(-1.6, 2.8, -3.0);
-    this.scene.add(hemiLight, keyLight, rimLight);
+    const hemiLight = new HemisphereLight(0xfff4e2, 0x7c6552, 1.32);
+    const keyLight = new DirectionalLight(0xfff8eb, 1.08);
+    keyLight.position.set(1.8, 4.6, 2.2);
+    const fillLight = new DirectionalLight(0xf3ece2, 0.82);
+    fillLight.position.set(-1.8, 3.6, -2.4);
+    this.scene.add(hemiLight, keyLight, fillLight);
 
     const jacketMat = this.resources.track(new MeshStandardMaterial({
       color: 0x2b3b4c,
@@ -106,6 +108,11 @@ export class Avatar {
       color: 0x281b14,
       roughness: 0.84,
       metalness: 0.03,
+    }));
+    const eyeMat = this.resources.track(new MeshStandardMaterial({
+      color: 0x1f1815,
+      roughness: 0.38,
+      metalness: 0.04,
     }));
     const shoeMat = this.resources.track(new MeshStandardMaterial({
       color: 0x221a15,
@@ -190,6 +197,28 @@ export class Avatar {
     collarMesh.position.y = 0.415;
     this.torso.add(collarMesh);
 
+    // Frente do casaco (camisa clara, lapelas e fecho central) para leitura nítida ao orbitar 180°.
+    const shirtFrontGeo = this.resources.track(new CapsuleGeometry(0.036, 0.13, 8, 14));
+    const shirtFront = new Mesh(shirtFrontGeo, collarMat);
+    shirtFront.position.set(0, 0.325, -0.094);
+    shirtFront.scale.set(1.08, 1.0, 0.36);
+    this.torso.add(shirtFront);
+
+    const placketGeo = this.resources.track(new CapsuleGeometry(0.013, 0.18, 6, 10));
+    const placket = new Mesh(placketGeo, jacketTrimMat);
+    placket.position.set(0, 0.155, -0.103);
+    placket.scale.set(0.90, 1.0, 0.50);
+    this.torso.add(placket);
+
+    const lapelGeo = this.resources.track(new CapsuleGeometry(0.017, 0.14, 8, 12));
+    for (const side of [-1, 1] as const) {
+      const lapel = new Mesh(lapelGeo, jacketTrimMat);
+      lapel.position.set(side * 0.043, 0.318, -0.096);
+      lapel.rotation.z = side * 0.24;
+      lapel.scale.set(1.0, 1.0, 0.48);
+      this.torso.add(lapel);
+    }
+
     // Braços articulados (ombro + cotovelo + mão).
     const upperArmGeo = this.resources.track(new CapsuleGeometry(0.046, 0.18, 10, 16));
     const forearmGeo = this.resources.track(new CapsuleGeometry(0.040, 0.17, 10, 16));
@@ -254,6 +283,41 @@ export class Avatar {
     hairNape.scale.set(1.06, 0.95, 0.82);
     this.headGroup.add(hairNape);
 
+    // Franja frontal, têmporas e feições discretas para leitura natural de perfil e de frente.
+    const hairFringeGeo = this.resources.track(new CapsuleGeometry(0.030, 0.092, 10, 16));
+    const hairFringe = new Mesh(hairFringeGeo, hairMat);
+    hairFringe.position.set(0.004, 0.208, -0.078);
+    hairFringe.rotation.set(0.18, 0, Math.PI / 2 - 0.07);
+    hairFringe.scale.set(0.72, 1.0, 0.68);
+    this.headGroup.add(hairFringe);
+
+    const sideburnGeo = this.resources.track(new CapsuleGeometry(0.017, 0.034, 8, 10));
+    const eyeGeo = this.resources.track(new SphereGeometry(0.0102, 12, 10));
+    const browGeo = this.resources.track(new CapsuleGeometry(0.0052, 0.019, 6, 10));
+    for (const side of [-1, 1] as const) {
+      const sideburn = new Mesh(sideburnGeo, hairMat);
+      sideburn.position.set(side * 0.088, 0.158, -0.022);
+      sideburn.scale.set(0.55, 1.0, 0.92);
+      this.headGroup.add(sideburn);
+
+      const eye = new Mesh(eyeGeo, eyeMat);
+      eye.position.set(side * 0.033, 0.146, -0.095);
+      eye.scale.set(0.95, 1.10, 0.55);
+      this.headGroup.add(eye);
+
+      const brow = new Mesh(browGeo, hairMat);
+      brow.position.set(side * 0.034, 0.165, -0.093);
+      brow.rotation.set(0, side * -0.28, Math.PI / 2 + side * -0.08);
+      this.headGroup.add(brow);
+    }
+
+    const noseGeo = this.resources.track(new CapsuleGeometry(0.010, 0.018, 8, 12));
+    const nose = new Mesh(noseGeo, skinMat);
+    nose.position.set(0, 0.134, -0.101);
+    nose.rotation.x = -0.22;
+    nose.scale.set(0.88, 1.0, 1.05);
+    this.headGroup.add(nose);
+
     this.scene.add(this.root);
   }
 
@@ -268,8 +332,20 @@ export class Avatar {
 
   update(pose: AvatarPoseInput): void {
     if (this.disposed) return;
-    const { x, z, headingDeg, walkWeight: w, stridePhase: s, idleTime } = pose;
+    const {
+      x,
+      z,
+      headingDeg,
+      walkWeight: w,
+      stridePhase: s,
+      idleTime,
+      lookYaw = 0,
+      lookPitch = 0,
+    } = pose;
     const yaw = -headingDeg * Math.PI / 180;
+    const clampedLookYaw = Math.max(-0.65, Math.min(0.65, lookYaw));
+    const clampedLookPitch = Math.max(-0.45, Math.min(0.55, lookPitch));
+    const lookBlend = Math.max(0, 1 - w);
 
     this.root.position.set(x, 0, z);
     this.root.rotation.y = yaw;
@@ -294,11 +370,11 @@ export class Avatar {
     this.rightElbow.rotation.x = 0.14 + Math.max(0, Math.sin(s)) * 0.20 * w;
 
     this.torso.rotation.x = -0.04 * w;
-    this.torso.rotation.y = -Math.sin(s) * 0.05 * w;
+    this.torso.rotation.y = -Math.sin(s) * 0.05 * w + clampedLookYaw * 0.28 * lookBlend;
     this.torso.rotation.z = Math.cos(s) * 0.018 * w;
 
-    this.headGroup.rotation.y = Math.sin(s) * 0.025 * w;
-    this.headGroup.rotation.x = 0.025 * w + breathe * 0.010;
+    this.headGroup.rotation.y = Math.sin(s) * 0.025 * w + clampedLookYaw * 0.48 * lookBlend;
+    this.headGroup.rotation.x = 0.025 * w + breathe * 0.010 + clampedLookPitch * 0.28 * lookBlend;
 
     const shadowScale = 1 - stepBounce * 2.0;
     this.shadowMesh.scale.set(shadowScale, shadowScale, 1);
