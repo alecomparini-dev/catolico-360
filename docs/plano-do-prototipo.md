@@ -161,6 +161,8 @@ O roadmap propõe uma conversa por degrau dentro do projeto Católico360: `00 �
 
 ## Degrau 5 — Caminhada contínua entre P0 e P1
 
+**Andamento:** preparação iniciada com as novas imagens fornecidas pelo usuário: P0 na entrada e P1 antes da mesa do altar. Os cubemaps foram substituídos e alinhados em 0°. Por solicitação do usuário, a caminhada e a geração das imagens direcionais ficam para a próxima etapa; a troca continua direta. Ver [registro da preparação](degrau-05-preparacao.md).
+
 **Objetivo:** resolver o problema visual central da engine: substituir a troca direta por sensação de caminhada. A conversa identificou este como o degrau mais crítico.
 
 **Material necessário:** Main Cubemaps em P0/P1 e **imagens direcionais nos dois sentidos**. As fotos devem cobrir a direção de deslocamento e a altura prevista da câmera em terceira pessoa. Percurso curto e controlado, inicialmente sem obstáculo cruzando a câmera.
