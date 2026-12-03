@@ -1,22 +1,23 @@
-# P1 — atrás da mesa do altar
+# P1 — Antes do altar
 
-As 12 faces WebP desta pasta foram derivadas do [panorama P1 sintético](../capela-sintetica-360-p1.png) por [`build_cubemap.py`](../../../tools/build_cubemap.py). A imagem original tem 1774 × 887 px e não é uma captura real.
+As 12 faces WebP desta pasta foram derivadas de [`../capela-antes-altar.jpg`](../capela-antes-altar.jpg) por [`build_cubemap.py`](../../../tools/build_cubemap.py). O usuário forneceu a imagem `P1.jpg` em 02/12/2026 e confirmou a posição deste ponto. A fonte foi copiada sem alteração; tem 2048 × 1024 px, proporção 2:1. A procedência fotográfica não foi verificada.
 
 ## Orientação registrada
 
-- Centro horizontal da origem (50% da largura): porta no fundo da nave. No referencial comum do tour, essa é a direção **180°**.
-- Direção oposta, na face `pz` depois da projeção: crucifixo na parede amarela. No referencial comum, essa é a direção **0°**.
-- O cubo de P1 gira 180° em torno do eixo vertical para alinhar as duas imagens. A face `nz` mostra a porta; a face `pz` mostra o crucifixo.
-- Horizonte: linha central da origem, sem correção aplicada. A altura de aproximadamente 1,6 m veio do pedido de geração e não foi medida.
-- Distância entre P0 e P1: desconhecida. A posição no código usa uma unidade esquemática apenas para registrar que P1 está adiante de P0 no rumo do altar.
+- Posição escolhida: Diante dos degraus, antes da mesa do altar.
+- Centro horizontal da fonte: altar, no rumo global **0°** e no centro da face `nz`.
+- Rotação do cubemap: **0°**. Vista restaurada: rumo **0°**.
+- Rumo **180°**: direção da entrada, na face `pz`.
+- Horizonte: linha central da fonte, sem correção; altura e distância física entre capturas não foram medidas.
+- As posições no código continuam esquemáticas. P1 agora fica antes do altar, substituindo o ponto anterior atrás da mesa.
 
 ## Arquivos e carregamento
 
 | Conjunto | Resolução por face | Formato/qualidade | Tamanho total |
 | --- | --- | --- | ---: |
-| Prévia, seis faces | 128 × 128 | WebP 68 | 15.486 bytes |
-| Completo, seis faces | 512 × 512 | WebP 88 | 226.972 bytes |
+| Prévia, seis faces | 128 × 128 | WebP 68 | 13.620 bytes |
+| Completo, seis faces | 512 × 512 | WebP 88 | 196.474 bytes |
 
-A prévia de todas as direções carrega antes da troca de ponto. Depois, o panorama ativo refina até duas faces visíveis por vez; a troca libera as texturas do ponto anterior. Para regenerar, execute `python3 tools/build_cubemap.py p1` em `engine/` com Pillow instalado.
+As seis prévias carregam antes da exibição; o panorama ativo refina até duas faces visíveis por vez. Para regenerar, execute `python3 tools/build_cubemap.py p1` em `engine/` com Pillow instalado. Só as faces WebP são usadas pela engine.
 
-A continuidade visual com P0 foi conferida no navegador integrado em 02/12/2026. A correspondência física dos objetos, a costura e a escala precisam de nova avaliação com capturas reais. A ligação direta de teste cruza a mesa do altar; o desvio será tratado em etapa futura.
+A substituição foi conferida no navegador integrado. A navegação ainda usa troca direta; imagens direcionais, continuidade da caminhada e validação em celular físico pertencem à próxima etapa. Os PNGs sintéticos anteriores permanecem no diretório superior como histórico.

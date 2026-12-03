@@ -2,6 +2,8 @@
 
 Este arquivo registra apenas decisões expressas nas conversas. Detalhes técnicos que ainda precisam de prova estão em [`docs/plano-do-prototipo.md`](docs/plano-do-prototipo.md).
 
+**Base atual dos panoramas:** P0 na entrada da igreja e P1 antes da mesa do altar, ambos com altar no rumo 0°. Esta escolha substitui a posição anterior atrás do altar; ver o registro de preparação do Degrau 5 abaixo.
+
 ## Decisões atuais
 
 1. A engine do tour começa como projeto web isolado do restante do aplicativo, usando **Three.js**.
@@ -58,3 +60,10 @@ Para cada mudança, adicionar aqui a data, o degrau, a decisão, a evidência do
 - **Orientação:** em retrato móvel, mostrar um aviso para girar o dispositivo; em paisagem, exibir os controles com margens de área segura. A página não depende de travamento de orientação pelo navegador.
 - **Evidência inicial:** [registro do Degrau 4](docs/degrau-04-resultado.md). Testes de unidade e build passaram; ida, volta e estados de rota foram observados no navegador integrado. Multitouch físico e WebView seguem pendentes.
 - **Impacto:** a seleção por rumo já usa os dados das ligações, sem codificar P0/P1 no controle. A troca direta continua até o Degrau 5.
+
+### 02/12/2026 — Preparação do Degrau 5: novos panoramas
+
+- **Decisão do usuário:** usar `P0.png` na entrada e `P1.jpg` antes da mesa do altar, substituindo primeiro as imagens e deixando a caminhada para a próxima etapa. O percurso planejado termina diante dos degraus, sem atravessar a mesa.
+- **Alinhamento:** ambas as fontes têm altar no centro; os cubemaps usam rotação 0°. Foi removida a rotação 180° do P1 anterior. A ligação de ida mantém rumo 0° e a de volta mantém rumo 180°.
+- **Evidência:** fontes copiadas sem alteração, faces regeneradas, testes e build aprovados, novos pontos e ida observados no navegador integrado. Ver [registro da preparação](docs/degrau-05-preparacao.md).
+- **Impacto:** os PNGs antigos permanecem como histórico. A posição e distância ainda são esquemáticas; as imagens direcionais devem usar as novas fontes como referência. A troca direta permanece até implementar a caminhada.

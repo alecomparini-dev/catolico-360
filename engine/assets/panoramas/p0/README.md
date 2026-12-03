@@ -1,22 +1,23 @@
-# P0 — capela experimental
+# P0 — Entrada da igreja
 
-As 12 faces WebP desta pasta foram derivadas de [`../capela-sintetica-360.png`](../capela-sintetica-360.png) por [`../../../tools/build_cubemap.py`](../../../tools/build_cubemap.py). A origem é uma imagem **sintética**, não uma captura de igreja real. Não usar este P0 como prova de qualidade fotográfica final.
+As 12 faces WebP desta pasta foram derivadas de [`../capela-entrada.png`](../capela-entrada.png) por [`build_cubemap.py`](../../../tools/build_cubemap.py). O usuário forneceu a imagem `P0.png` em 02/12/2026 e confirmou a posição deste ponto. A fonte foi copiada sem alteração; tem 1774 × 887 px, proporção 2:1. A procedência fotográfica não foi verificada.
 
 ## Orientação registrada
 
-- Centro horizontal da origem (50% da largura): altar; essa é a direção **0°** e a visão inicial da câmera.
-- Rumo 180°: porta ao fundo da nave.
-- Horizonte: linha central da origem; correção aplicada: **0°**. A referência ainda precisa ser medida em uma captura real.
-- Altura da captura: aproximadamente **1,6 m apenas no pedido de geração**, sem medição física.
-- Ordem das faces na `BoxGeometry` do Three.js: `px`, `nx`, `py`, `ny`, `pz`, `nz`. O altar está no centro de `nz`.
+- Posição escolhida: Entrada da igreja, olhando pelo corredor central em direção ao altar.
+- Centro horizontal da fonte: altar, no rumo global **0°** e no centro da face `nz`.
+- Rotação do cubemap: **0°**. Vista restaurada: rumo **0°**.
+- Rumo **180°**: direção da entrada, na face `pz`.
+- Horizonte: linha central da fonte, sem correção; altura e distância física entre capturas não foram medidas.
+- As posições no código continuam esquemáticas. P1 agora fica antes do altar, substituindo o ponto anterior atrás da mesa.
 
 ## Arquivos e carregamento
 
 | Conjunto | Resolução por face | Formato/qualidade | Tamanho total |
 | --- | --- | --- | ---: |
-| Prévia, seis faces | 128 × 128 | WebP 68 | 12.960 bytes |
-| Completo, seis faces | 512 × 512 | WebP 88 | 213.890 bytes |
+| Prévia, seis faces | 128 × 128 | WebP 68 | 12.582 bytes |
+| Completo, seis faces | 512 × 512 | WebP 88 | 191.806 bytes |
 
-A prévia carrega nas seis direções. O modo padrão refina até duas faces visíveis por vez conforme a direção e o campo de visão da câmera. O painel **Ajustes do teste** permite carregar todas as faces para comparar o comportamento. Faces já refinadas permanecem em memória durante a visita ao P0; a textura de prévia correspondente é liberada ao ser substituída.
+As seis prévias carregam antes da exibição; o panorama ativo refina até duas faces visíveis por vez. Para regenerar, execute `python3 tools/build_cubemap.py p0` em `engine/` com Pillow instalado. Só as faces WebP são usadas pela engine.
 
-Para regenerar, instale Pillow no ambiente de desenvolvimento e execute, em `engine/`, `python3 tools/build_cubemap.py p0`. O script imprime também o tamanho equivalente de JPEG qualidade 88 e PNG sem perda, sem adicionar essas alternativas ao build.
+A substituição foi conferida no navegador integrado. A navegação ainda usa troca direta; imagens direcionais, continuidade da caminhada e validação em celular físico pertencem à próxima etapa. Os PNGs sintéticos anteriores permanecem no diretório superior como histórico.

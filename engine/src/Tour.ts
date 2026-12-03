@@ -50,8 +50,8 @@ const p1Faces: readonly PanoramaFace[] = [
 export const TOUR_POINTS: Readonly<Record<PointId, TourPoint>> = {
   P0: {
     id: 'P0',
-    name: 'Nave da capela',
-    description: 'Vista da nave em direção ao altar',
+    name: 'Entrada da igreja',
+    description: 'Vista da entrada pelo corredor central em direção ao altar',
     panorama: p0Faces,
     panoramaYaw: 0,
     defaultHeading: 0,
@@ -60,14 +60,14 @@ export const TOUR_POINTS: Readonly<Record<PointId, TourPoint>> = {
   },
   P1: {
     id: 'P1',
-    name: 'Atrás do altar',
-    description: 'Vista de trás da mesa do altar',
+    name: 'Antes do altar',
+    description: 'Vista diante dos degraus, antes da mesa do altar',
     panorama: p1Faces,
-    // A porta ocupa o centro da imagem P1; no referencial global ela está a 180°.
-    panoramaYaw: 180,
-    defaultHeading: 180,
+    // As duas novas imagens têm o altar no centro, no rumo global 0°.
+    panoramaYaw: 0,
+    defaultHeading: 0,
     position: { x: 0, y: 0, z: -1 },
-    connections: [{ to: 'P0', departureHeading: 180, arrivalHeading: 180, departureLabel: 'a nave' }],
+    connections: [{ to: 'P0', departureHeading: 180, arrivalHeading: 180, departureLabel: 'a entrada' }],
   },
 };
 

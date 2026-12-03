@@ -16,8 +16,8 @@ from PIL import Image
 
 ENGINE_DIR = Path(__file__).resolve().parents[1]
 SOURCES = {
-    "p0": ENGINE_DIR / "assets/panoramas/capela-sintetica-360.png",
-    "p1": ENGINE_DIR / "assets/panoramas/capela-sintetica-360-p1.png",
+    "p0": ENGINE_DIR / "assets/panoramas/capela-entrada.png",
+    "p1": ENGINE_DIR / "assets/panoramas/capela-antes-altar.jpg",
 }
 FULL_SIZE = 512
 PREVIEW_SIZE = 128
@@ -112,7 +112,7 @@ def build_cubemap(point: str) -> None:
         totals["jpeg"] += encoded_size(full, "JPEG", quality=88)
         totals["png"] += encoded_size(full, "PNG", optimize=True)
 
-    print(f"{point.upper()} — origem PNG: {source_path.stat().st_size:,} bytes")
+    print(f"{point.upper()} — origem {source_path.suffix[1:].upper()}: {source_path.stat().st_size:,} bytes")
     print(f"Prévia WebP {PREVIEW_SIZE}px, seis faces: {totals['preview']:,} bytes")
     print(f"Completo WebP {FULL_SIZE}px, seis faces: {totals['webp']:,} bytes")
     print(f"Comparação JPEG qualidade 88: {totals['jpeg']:,} bytes")

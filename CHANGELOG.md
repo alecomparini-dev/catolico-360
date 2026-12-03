@@ -1,5 +1,11 @@
 # Histórico de evoluções
 
+## 02/12/2026 — Novos panoramas para preparar o Degrau 5
+
+- Substituídos os cubemaps pelas imagens fornecidas pelo usuário: P0 na entrada e P1 antes da mesa do altar, com as fontes anteriores preservadas como histórico.
+- Regeneradas as 24 faces WebP de prévia e resolução completa. Alinhados ambos os pontos com altar no rumo 0° e atualizados nomes e descrições.
+- Testes e build aprovados; novos panoramas e troca P0 → P1 conferidos no navegador integrado. A caminhada e as imagens direcionais ficam para a próxima etapa, conforme solicitação do usuário.
+
 ## 02/12/2026 — Planejamento inicial
 
 - Criados a visão do produto, a documentação do tour e o plano inicial.
