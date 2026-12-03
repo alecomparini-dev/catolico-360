@@ -1,7 +1,7 @@
 import './style.css';
-import { Engine, type EngineMetrics, type TourState, type ViewState } from './Engine';
+import { CameraJoystick } from './CameraJoystick';
+import { Engine, isMobileExperience, type EngineMetrics, type TourState, type ViewState } from './Engine';
 import type { LoadMode, PanoramaProgress } from './Panorama';
-import type { PointId } from './Tour';
 
 function required<T extends HTMLElement>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -17,8 +17,12 @@ const error = required<HTMLElement>('#error');
 const pointId = required<HTMLElement>('#point-id');
 const pointName = required<HTMLElement>('#point-name');
 const pointDescription = required<HTMLElement>('#point-description');
+const route = required<HTMLElement>('.route');
 const routeInfo = required<HTMLElement>('#route-info');
 const travel = required<HTMLButtonElement>('#travel');
+const travelLabel = required<HTMLElement>('#travel-label');
+const joystickBase = required<HTMLElement>('#joystick');
+const joystickThumb = required<HTMLElement>('#joystick-thumb');
 const fov = required<HTMLInputElement>('#fov');
 const fovValue = required<HTMLOutputElement>('#fov-value');
 const sensitivity = required<HTMLInputElement>('#sensitivity');
@@ -26,7 +30,13 @@ const sensitivityValue = required<HTMLOutputElement>('#sensitivity-value');
 const loadMode = required<HTMLSelectElement>('#load-mode');
 const resetView = required<HTMLButtonElement>('#reset-view');
 let engine: Engine | null = null;
-let nextPoint: PointId | null = null;
+const joystick = new CameraJoystick(joystickBase, joystickThumb, (x, y) => engine?.setJoystick(x, y));
+
+function syncMobileExperience(): void {
+  const mobile = isMobileExperience();
+  document.body.classList.toggle('mobile-experience', mobile);
+  if (!mobile || window.innerWidth <= window.innerHeight) joystick.reset();
+}
 
 function showMetrics(value: EngineMetrics): void {
   metrics.textContent = `${value.fps.toFixed(0)} FPS · ${value.drawingWidth} × ${value.drawingHeight} px · ${value.drawCalls} chamadas · ${value.geometries} geometria · ${value.textures} texturas`;
@@ -56,15 +66,25 @@ function showTour(value: TourState): void {
   pointId.textContent = value.point.id;
   pointName.textContent = value.point.name;
   pointDescription.textContent = value.point.description;
-  viewport.setAttribute('aria-label', `Panorama 360 graus de ${value.point.name}. Arraste para olhar ao redor.`);
-  nextPoint = value.connection?.to ?? null;
-  if (!value.connection) {
-    routeInfo.textContent = 'Sem ligação disponível';
-    travel.textContent = 'Sem próximo ponto';
+  viewport.setAttribute('aria-label', `Panorama 360 graus de ${value.point.name}. Arraste a imagem com o dedo ou mouse, ou use o joystick no celular para olhar.`);
+  route.classList.toggle('route--available', !!value.connection && value.ready && !value.loading);
+  if (value.loading) {
+    routeInfo.textContent = `Carregando ${value.nearestConnection?.to ?? 'o próximo ponto'}…`;
+    travelLabel.textContent = 'Aguarde';
+  } else if (!value.ready) {
+    routeInfo.textContent = `Preparando ${value.point.id}…`;
+    travelLabel.textContent = 'Aguarde';
+  } else if (value.connection) {
+    routeInfo.textContent = `Caminho para ${value.connection.to} · rumo ${String(value.connection.departureHeading).padStart(3, '0')}°`;
+    travelLabel.textContent = `Caminhar até ${value.connection.to}`;
+  } else if (value.nearestConnection) {
+    routeInfo.textContent = `Sem caminho · olhe para ${value.nearestConnection.departureLabel}`;
+    travelLabel.textContent = 'Sem caminho';
   } else {
-    routeInfo.textContent = `${value.point.id} → ${value.connection.to} · saída ${String(value.connection.departureHeading).padStart(3, '0')}° · chegada ${String(value.connection.arrivalHeading).padStart(3, '0')}°`;
-    travel.textContent = value.loading ? `Carregando ${value.connection.to}…` : `Ir para ${value.connection.to}`;
+    routeInfo.textContent = 'Sem ligação disponível';
+    travelLabel.textContent = 'Sem caminho';
   }
+  travel.setAttribute('aria-label', travelLabel.textContent ?? 'Caminhar');
   travel.disabled = !value.ready || value.loading || !value.connection;
 }
 
@@ -93,6 +113,7 @@ function mount(): void {
 }
 
 function unmount(): void {
+  joystick.reset();
   engine?.dispose();
   engine = null;
 }
@@ -106,25 +127,35 @@ const onSensitivityInput = () => engine?.setSensitivity(Number(sensitivity.value
 const onLoadModeChange = () => engine?.setLoadMode(loadMode.value as LoadMode);
 const onResetView = () => engine?.resetView();
 const onTravel = async (): Promise<void> => {
-  if (!nextPoint || !engine) return;
+  if (!engine) return;
   const mountedEngine = engine;
-  const destination = nextPoint;
   error.hidden = true;
   try {
-    await mountedEngine.navigate(destination);
+    await mountedEngine.walk();
   } catch (cause) {
     if (mountedEngine.isDisposed) return;
-    console.error(`Falha ao carregar ${destination}:`, cause);
-    error.textContent = `Não foi possível abrir ${destination}. Tente novamente.`;
+    console.error('Falha ao carregar o próximo ponto:', cause);
+    error.textContent = 'Não foi possível abrir o próximo ponto. Tente novamente.';
     error.hidden = false;
   }
+};
+const onTravelPointerDown = (event: PointerEvent): void => {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  void onTravel();
+};
+const onTravelClick = (event: MouseEvent): void => {
+  // Cliques de ponteiro já foram tratados no pointerdown; detalhe 0 cobre teclado e tecnologia assistiva.
+  if (event.detail === 0) void onTravel();
 };
 
 fov.addEventListener('input', onFovInput);
 sensitivity.addEventListener('input', onSensitivityInput);
 loadMode.addEventListener('change', onLoadModeChange);
 resetView.addEventListener('click', onResetView);
-travel.addEventListener('click', onTravel);
+travel.addEventListener('pointerdown', onTravelPointerDown);
+travel.addEventListener('click', onTravelClick);
+window.addEventListener('resize', syncMobileExperience);
+syncMobileExperience();
 
 mount();
 window.addEventListener('pagehide', unmount);
@@ -139,6 +170,9 @@ if (import.meta.hot) {
     sensitivity.removeEventListener('input', onSensitivityInput);
     loadMode.removeEventListener('change', onLoadModeChange);
     resetView.removeEventListener('click', onResetView);
-    travel.removeEventListener('click', onTravel);
+    travel.removeEventListener('pointerdown', onTravelPointerDown);
+    travel.removeEventListener('click', onTravelClick);
+    window.removeEventListener('resize', syncMobileExperience);
+    joystick.dispose();
   });
 }

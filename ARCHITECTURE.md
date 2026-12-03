@@ -50,3 +50,11 @@ Para cada mudança, adicionar aqui a data, o degrau, a decisão, a evidência do
 - **Transição temporária:** a prévia do destino carrega antes da troca direta, e os recursos do ponto anterior são liberados. O trecho atravessa a mesa do altar; caminhada e desvio de obstáculos ainda não foram implementados.
 - **Evidência inicial:** [registro do Degrau 3](docs/degrau-03-resultado.md). Build passou; ida e volta foram observadas no navegador integrado e em viewport horizontal simulada.
 - **Impacto:** a distância real entre capturas ainda não foi medida. O usuário propôs uma etapa futura de desvio de obstáculos, mencionando o degrau 8; a numeração será revisada depois.
+
+### 02/12/2026 — Degrau 4: comandos virtuais em validação
+
+- **Entrada:** joystick à esquerda move apenas a câmera; botão à direita solicita apenas a ligação disponível. Cada controle trata seu ponteiro, permitindo dois toques independentes. Toque no panorama móvel não substitui o joystick.
+- **Regra provisória de rota:** selecionar a ligação cujo rumo de saída é mais próximo da câmera, se a diferença for de até 40°. Fora desse cone, mostrar a direção necessária e desabilitar a caminhada. O limite e a velocidade do joystick precisam de teste ergonômico em aparelho.
+- **Orientação:** em retrato móvel, mostrar um aviso para girar o dispositivo; em paisagem, exibir os controles com margens de área segura. A página não depende de travamento de orientação pelo navegador.
+- **Evidência inicial:** [registro do Degrau 4](docs/degrau-04-resultado.md). Testes de unidade e build passaram; ida, volta e estados de rota foram observados no navegador integrado. Multitouch físico e WebView seguem pendentes.
+- **Impacto:** a seleção por rumo já usa os dados das ligações, sem codificar P0/P1 no controle. A troca direta continua até o Degrau 5.

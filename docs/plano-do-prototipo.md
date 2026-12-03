@@ -137,6 +137,8 @@ O roadmap propõe uma conversa por degrau dentro do projeto Católico360: `00 �
 
 ## Degrau 4 — Controles virtuais no celular horizontal
 
+**Andamento:** implementação v0.4.0 em validação. Joystick esquerdo, botão direito, seleção da rota por rumo e aviso em retrato foram testados no navegador integrado em viewports simuladas. Ver [registro dos resultados](degrau-04-resultado.md). O teste de multitouch e ergonomia em celular físico continua pendente.
+
 **Objetivo:** validar os comandos principais antes de somar a transição fotográfica e o avatar.
 
 **Implementação planejada**

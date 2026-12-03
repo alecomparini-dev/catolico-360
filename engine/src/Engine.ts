@@ -1,7 +1,16 @@
 import { PerspectiveCamera, WebGLRenderer } from 'three';
+import { cameraRotationDelta } from './CameraJoystick';
 import { FpsMeter } from './FpsMeter';
 import { Panorama, type LoadMode, type PanoramaProgress } from './Panorama';
-import { TOUR_POINTS, getConnection, type PointId, type TourConnection, type TourPoint } from './Tour';
+import {
+  TOUR_POINTS,
+  getAvailableConnection,
+  getConnection,
+  getNearestConnection,
+  type PointId,
+  type TourConnection,
+  type TourPoint,
+} from './Tour';
 
 export interface EngineMetrics {
   fps: number;
@@ -23,6 +32,7 @@ export interface ViewState {
 export interface TourState {
   point: TourPoint;
   connection: TourConnection | null;
+  nearestConnection: TourConnection | null;
   ready: boolean;
   loading: boolean;
 }
@@ -36,7 +46,7 @@ const MAX_FOV = 90;
 const MAX_PITCH = Math.PI / 2 - 0.005;
 const DRAG_RADIANS_PER_PIXEL = 0.003;
 
-function isMobileExperience(): boolean {
+export function isMobileExperience(): boolean {
   const width = window.innerWidth;
   const height = window.innerHeight;
   const shortSide = Math.min(width, height);
@@ -69,6 +79,10 @@ export class Engine {
   private activePointer: number | null = null;
   private lastPointerX = 0;
   private lastPointerY = 0;
+  private joystickX = 0;
+  private joystickY = 0;
+  private lastFrameTimestamp: number | null = null;
+  private activeConnection: TourConnection | null = null;
   private followsDeviceDefaultFov = true;
   private running = false;
   private disposed = false;
@@ -151,11 +165,25 @@ export class Engine {
     }
   }
 
+  async walk(): Promise<void> {
+    const connection = getAvailableConnection(this.pointId, this.heading);
+    if (connection) await this.navigate(connection.to);
+  }
+
   start(): void {
     if (this.disposed || this.running || document.hidden) return;
     this.fpsMeter.reset();
+    this.lastFrameTimestamp = null;
     this.renderer.setAnimationLoop(this.frame);
     this.running = true;
+  }
+
+  setJoystick(x: number, y: number): void {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const length = Math.hypot(x, y);
+    const scale = length > 1 ? 1 / length : 1;
+    this.joystickX = x * scale;
+    this.joystickY = y * scale;
   }
 
   setFov(value: number): void {
@@ -197,6 +225,8 @@ export class Engine {
     this.disposed = true;
     this.renderer.setAnimationLoop(null);
     this.running = false;
+    this.joystickX = 0;
+    this.joystickY = 0;
     this.resizeObserver.disconnect();
     window.removeEventListener('resize', this.resize);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -278,6 +308,11 @@ export class Engine {
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     this.panorama.viewChanged();
     this.emitView();
+    if (getAvailableConnection(this.pointId, this.heading) !== this.activeConnection) this.emitTour();
+  }
+
+  private get heading(): number {
+    return ((-this.yaw * 180 / Math.PI) % 360 + 360) % 360;
   }
 
   private emitView(): void {
@@ -285,16 +320,19 @@ export class Engine {
       pointId: this.pointId,
       fov: this.camera.fov,
       sensitivity: this.sensitivity,
-      heading: ((-this.yaw * 180 / Math.PI) % 360 + 360) % 360,
+      heading: this.heading,
       pitch: this.pitch * 180 / Math.PI,
     });
   }
 
   private emitTour(): void {
     const point = TOUR_POINTS[this.pointId];
+    const connection = getAvailableConnection(this.pointId, this.heading);
+    this.activeConnection = connection;
     this.onTourChange({
       point,
-      connection: point.connections[0] ?? null,
+      connection,
+      nearestConnection: getNearestConnection(this.pointId, this.heading),
       ready: this.panorama.isPreviewReady,
       loading: this.pendingPanorama !== null,
     });
@@ -306,6 +344,15 @@ export class Engine {
   };
 
   private readonly frame = (timestamp: number): void => {
+    const elapsed = this.lastFrameTimestamp === null ? 0 : Math.min(0.05, (timestamp - this.lastFrameTimestamp) / 1000);
+    this.lastFrameTimestamp = timestamp;
+    if (this.joystickX !== 0 || this.joystickY !== 0) {
+      const rotation = cameraRotationDelta(this.joystickX, this.joystickY, elapsed, this.sensitivity);
+      this.yaw += rotation.yaw;
+      this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH,
+        this.pitch + rotation.pitch));
+      this.applyView();
+    }
     this.renderer.render(this.panorama.scene, this.camera);
     const fps = this.fpsMeter.frame(timestamp);
     if (fps === null) return;
