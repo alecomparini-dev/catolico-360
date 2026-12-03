@@ -269,7 +269,7 @@ export class Engine {
   };
 
   private readonly onPointerDown = (event: PointerEvent): void => {
-    if (event.pointerType === 'touch' || this.activePointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (this.activePointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
     this.activePointer = event.pointerId;
     this.lastPointerX = event.clientX;
     this.lastPointerY = event.clientY;

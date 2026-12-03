@@ -66,7 +66,7 @@ function showTour(value: TourState): void {
   pointId.textContent = value.point.id;
   pointName.textContent = value.point.name;
   pointDescription.textContent = value.point.description;
-  viewport.setAttribute('aria-label', `Panorama 360 graus de ${value.point.name}. Use o joystick no celular ou arraste com o mouse para olhar.`);
+  viewport.setAttribute('aria-label', `Panorama 360 graus de ${value.point.name}. Arraste a imagem com o dedo ou mouse, ou use o joystick no celular para olhar.`);
   route.classList.toggle('route--available', !!value.connection && value.ready && !value.loading);
   if (value.loading) {
     routeInfo.textContent = `Carregando ${value.nearestConnection?.to ?? 'o próximo ponto'}…`;
