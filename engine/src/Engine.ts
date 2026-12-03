@@ -99,9 +99,10 @@ export class Engine {
   private yaw = 0;
   private pitch = 0;
   private sensitivity = 1;
-  private activePointer: number | null = null;
+  private readonly activePointers = new Map<number, { x: number; y: number }>();
   private lastPointerX = 0;
   private lastPointerY = 0;
+  private lastPinchDistance: number | null = null;
   private joystickX = 0;
   private joystickY = 0;
   private lastFrameTimestamp: number | null = null;
@@ -202,13 +203,7 @@ export class Engine {
     this.joystickX = 0;
     this.joystickY = 0;
 
-    if (this.activePointer !== null) {
-      const pointer = this.activePointer;
-      this.activePointer = null;
-      if (this.renderer.domElement.hasPointerCapture(pointer)) {
-        this.renderer.domElement.releasePointerCapture(pointer);
-      }
-    }
+    this.clearPointers();
 
     this.panorama.setActive(false);
     this.onPanoramaProgress(next.progress);
@@ -383,17 +378,53 @@ export class Engine {
     this.start();
   };
 
+  private clearPointers(): void {
+    for (const pointerId of this.activePointers.keys()) {
+      if (this.renderer.domElement.hasPointerCapture(pointerId)) {
+        this.renderer.domElement.releasePointerCapture(pointerId);
+      }
+    }
+    this.activePointers.clear();
+    this.lastPinchDistance = null;
+  }
+
+  private getPinchDistance(): number | null {
+    if (this.activePointers.size !== 2) return null;
+    const [first, second] = this.activePointers.values();
+    return Math.hypot(second.x - first.x, second.y - first.y);
+  }
+
   private readonly onPointerDown = (event: PointerEvent): void => {
-    if (this.timeline || this.activePointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
-    this.activePointer = event.pointerId;
-    this.lastPointerX = event.clientX;
-    this.lastPointerY = event.clientY;
+    if (this.timeline || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (this.activePointers.size >= 2 && !this.activePointers.has(event.pointerId)) return;
+    this.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     this.renderer.domElement.setPointerCapture(event.pointerId);
+    if (this.activePointers.size === 1) {
+      this.lastPointerX = event.clientX;
+      this.lastPointerY = event.clientY;
+      this.lastPinchDistance = null;
+    } else if (this.activePointers.size === 2) {
+      this.lastPinchDistance = this.getPinchDistance();
+    }
     event.preventDefault();
   };
 
   private readonly onPointerMove = (event: PointerEvent): void => {
-    if (this.timeline || event.pointerId !== this.activePointer) return;
+    if (this.timeline || !this.activePointers.has(event.pointerId)) return;
+    this.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    if (this.activePointers.size === 2) {
+      const distance = this.getPinchDistance();
+      if (distance !== null && this.lastPinchDistance !== null) {
+        const delta = this.lastPinchDistance - distance;
+        this.setFov(this.camera.fov + delta * 0.15);
+      }
+      this.lastPinchDistance = distance;
+      event.preventDefault();
+      return;
+    }
+
+    if (this.activePointers.size !== 1) return;
     const dx = event.clientX - this.lastPointerX;
     const dy = event.clientY - this.lastPointerY;
     this.lastPointerX = event.clientX;
@@ -405,10 +436,16 @@ export class Engine {
   };
 
   private readonly onPointerEnd = (event: PointerEvent): void => {
-    if (event.pointerId !== this.activePointer) return;
-    this.activePointer = null;
+    if (!this.activePointers.has(event.pointerId)) return;
+    this.activePointers.delete(event.pointerId);
+    this.lastPinchDistance = null;
     if (this.renderer.domElement.hasPointerCapture(event.pointerId)) {
       this.renderer.domElement.releasePointerCapture(event.pointerId);
+    }
+    if (this.activePointers.size === 1) {
+      const [remaining] = this.activePointers.values();
+      this.lastPointerX = remaining.x;
+      this.lastPointerY = remaining.y;
     }
   };
 

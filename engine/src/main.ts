@@ -11,6 +11,8 @@ function required<T extends HTMLElement>(selector: string): T {
 }
 
 const viewport = required<HTMLElement>('#viewport');
+const overlay = required<HTMLElement>('.overlay');
+const settings = required<HTMLDetailsElement>('.settings');
 const metrics = required<HTMLOutputElement>('#metrics');
 const quality = required<HTMLOutputElement>('#quality');
 const direction = required<HTMLOutputElement>('#direction');
@@ -212,6 +214,62 @@ const onTravelClick = (event: MouseEvent): void => {
   if (event.detail === 0) void onTravel();
 };
 
+const TAP_MAX_DISTANCE_PX = 14;
+const TAP_MAX_DURATION_MS = 350;
+const TRIPLE_TAP_WINDOW_MS = 500;
+const TRIPLE_TAP_SPREAD_PX = 40;
+
+let tapDown: { pointerId: number; x: number; y: number; time: number } | null = null;
+let tapCount = 0;
+let lastTapTime = 0;
+let lastTapX = 0;
+let lastTapY = 0;
+
+const onViewportPointerDown = (event: PointerEvent): void => {
+  if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) {
+    tapDown = null;
+    return;
+  }
+  tapDown = {
+    pointerId: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    time: performance.now(),
+  };
+};
+
+const onViewportPointerUp = (event: PointerEvent): void => {
+  if (!tapDown || event.pointerId !== tapDown.pointerId) return;
+  const now = performance.now();
+  const moved = Math.hypot(event.clientX - tapDown.x, event.clientY - tapDown.y);
+  const elapsed = now - tapDown.time;
+  tapDown = null;
+
+  if (moved > TAP_MAX_DISTANCE_PX || elapsed > TAP_MAX_DURATION_MS) {
+    tapCount = 0;
+    return;
+  }
+
+  const withinWindow = now - lastTapTime <= TRIPLE_TAP_WINDOW_MS;
+  const withinSpread = Math.hypot(event.clientX - lastTapX, event.clientY - lastTapY) <= TRIPLE_TAP_SPREAD_PX;
+  tapCount = withinWindow && withinSpread ? tapCount + 1 : 1;
+  lastTapTime = now;
+  lastTapX = event.clientX;
+  lastTapY = event.clientY;
+
+  if (tapCount === 3) {
+    tapCount = 0;
+    lastTapTime = 0;
+    const visible = overlay.classList.toggle('settings-visible');
+    if (!visible) settings.open = false;
+  }
+};
+
+const onViewportPointerCancel = (): void => {
+  tapDown = null;
+  tapCount = 0;
+};
+
 fov.addEventListener('input', onFovInput);
 sensitivity.addEventListener('input', onSensitivityInput);
 loadMode.addEventListener('change', onLoadModeChange);
@@ -221,6 +279,9 @@ avatarVisibility.addEventListener('change', onAvatarVisibilityChange);
 resetView.addEventListener('click', onResetView);
 travel.addEventListener('pointerdown', onTravelPointerDown);
 travel.addEventListener('click', onTravelClick);
+viewport.addEventListener('pointerdown', onViewportPointerDown);
+viewport.addEventListener('pointerup', onViewportPointerUp);
+viewport.addEventListener('pointercancel', onViewportPointerCancel);
 window.addEventListener('resize', syncMobileExperience);
 syncMobileExperience();
 
@@ -242,6 +303,9 @@ if (import.meta.hot) {
     resetView.removeEventListener('click', onResetView);
     travel.removeEventListener('pointerdown', onTravelPointerDown);
     travel.removeEventListener('click', onTravelClick);
+    viewport.removeEventListener('pointerdown', onViewportPointerDown);
+    viewport.removeEventListener('pointerup', onViewportPointerUp);
+    viewport.removeEventListener('pointercancel', onViewportPointerCancel);
     window.removeEventListener('resize', syncMobileExperience);
     joystick.dispose();
   });
