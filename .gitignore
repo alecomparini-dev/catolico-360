@@ -160,3 +160,7 @@ vite.config.ts.timestamp-*
 # Python tools cache
 __pycache__/
 *.py[cod]
+
+# Local Three.js reference repository
+threejs.js/
+

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+	<head>
+		<title>Católico 360 - Tour Virtual (P0)</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<link type="text/css" rel="stylesheet" href="main.css">
+	</head>
+	<body>
+		<div id="container"></div>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "./vendor/three/build/three.module.js",
+					"three/addons/": "./vendor/three/addons/"
+				}
+			}
+		</script>
+
+		<script type="module">
+			import * as THREE from 'three';
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+			let camera, scene, renderer, controls, mixer, timer;
+
+			init();
+
+			function init() {
+
+				const container = document.getElementById( 'container' );
+
+				// Timer (padrão Three.js atual, igual webgl_animation_walk.html)
+				timer = new THREE.Timer();
+				timer.connect( document );
+
+				// Cena
+				scene = new THREE.Scene();
+
+				// Ambiente 360° em Cubemap - Ponto P0 (padrão webgl_materials_envmaps.html)
+				const cubeLoader = new THREE.CubeTextureLoader();
+				cubeLoader.setPath( 'assets/panoramas/p0/cubemap/' );
+
+				const textureCube = cubeLoader.load( [
+					'px.webp', 'nx.webp',
+					'py.webp', 'ny.webp',
+					'pz.webp', 'nz.webp'
+				] );
+				textureCube.colorSpace = THREE.SRGBColorSpace;
+
+				scene.background = textureCube;
+				scene.environment = textureCube;
+				scene.environmentIntensity = 1.0;
+
+				// Iluminação complementar suave para destacar o avatar no ambiente interno
+				const hemiLight = new THREE.HemisphereLight( 0xfff5e8, 0x5c3a21, 1.2 );
+				hemiLight.position.set( 0, 5, 0 );
+				scene.add( hemiLight );
+
+				const dirLight = new THREE.DirectionalLight( 0xfff0dd, 1.8 );
+				dirLight.position.set( 2, 4, 3 );
+				scene.add( dirLight );
+
+				// Câmera em 3ª pessoa apontando para o centro do avatar (FOV 70° igual webgl_materials_envmaps.html)
+				camera = new THREE.PerspectiveCamera( 70, window.innerWidth / window.innerHeight, 0.1, 100 );
+				camera.position.set( 0, 1.1, 2.7 );
+
+				// Renderer
+				renderer = new THREE.WebGLRenderer( { antialias: true } );
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.toneMapping = THREE.ACESFilmicToneMapping;
+				renderer.toneMappingExposure = 1.0;
+				renderer.setAnimationLoop( animate );
+				container.appendChild( renderer.domElement );
+
+				// Controles orbitais no padrão webgl_panorama_cube.html (rotateSpeed negativo para acompanhar o arraste)
+				controls = new OrbitControls( camera, renderer.domElement );
+				controls.target.set( 0, 0.9, 0 );
+				controls.enablePan = false;
+				controls.enableDamping = true;
+				controls.dampingFactor = 0.06;
+				controls.rotateSpeed = - 0.25;
+				controls.minDistance = 1.5;
+				controls.maxDistance = 6.0;
+				controls.update();
+
+				// Avatar central (Soldier.glb do webgl_animation_walk.html)
+				const gltfLoader = new GLTFLoader();
+				gltfLoader.load( 'assets/models/Soldier.glb', function ( gltf ) {
+
+					const avatar = gltf.scene;
+					avatar.position.set( 0, 0, 0 );
+					scene.add( avatar );
+
+					// Postura natural parada (Idle) para não ficar em T-pose
+					if ( gltf.animations && gltf.animations.length > 0 ) {
+
+						mixer = new THREE.AnimationMixer( avatar );
+						const idleAction = mixer.clipAction( gltf.animations[ 0 ] );
+						idleAction.play();
+
+					}
+
+				} );
+
+				window.addEventListener( 'resize', onWindowResize );
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function animate() {
+
+				timer.update();
+				const delta = timer.getDelta();
+
+				if ( mixer ) mixer.update( delta );
+
+				controls.update();
+				renderer.render( scene, camera );
+
+			}
+		</script>
+	</body>
+</html>
