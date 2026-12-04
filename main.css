@@ -123,3 +123,13 @@ body {
 	background: rgba(126, 232, 250, 0.24);
 }
 
+#calibration-panel .panel-btn-restore {
+	border-color: rgba(255, 209, 102, 0.45);
+	background: rgba(255, 209, 102, 0.14);
+	color: #fff3d1;
+}
+
+#calibration-panel .panel-btn-restore:hover {
+	background: rgba(255, 209, 102, 0.28);
+}
+
