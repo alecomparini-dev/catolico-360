@@ -1,0 +1,125 @@
+body {
+	margin: 0;
+	overflow: hidden;
+	background-color: #000;
+	color: #fff;
+	font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	font-size: 13px;
+	line-height: 24px;
+	overscroll-behavior: none;
+}
+
+#container {
+	width: 100vw;
+	height: 100vh;
+}
+
+#info {
+	position: absolute;
+	top: 0;
+	width: 100%;
+	padding: 10px;
+	box-sizing: border-box;
+	text-align: center;
+	-moz-user-select: none;
+	-webkit-user-select: none;
+	-ms-user-select: none;
+	user-select: none;
+	pointer-events: none;
+	z-index: 1;
+	text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+#calibration-panel {
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	width: 264px;
+	max-height: calc(100vh - 24px);
+	overflow-y: auto;
+	padding: 12px 14px;
+	box-sizing: border-box;
+	background: rgba(12, 16, 22, 0.78);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	border-radius: 10px;
+	z-index: 2;
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+#calibration-panel .panel-scale {
+	font-weight: 600;
+	color: #7ee8fa;
+	margin-bottom: 10px;
+}
+
+#calibration-panel .panel-section {
+	border-top: 1px solid rgba(255, 255, 255, 0.12);
+	padding-top: 10px;
+	margin-top: 10px;
+}
+
+#calibration-panel .section-title {
+	font-size: 11px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: #a9b8cc;
+	margin: 0 0 8px 0;
+}
+
+#calibration-panel .control-row {
+	margin-bottom: 10px;
+}
+
+#calibration-panel .control-row:last-child {
+	margin-bottom: 0;
+}
+
+#calibration-panel label {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin-bottom: 4px;
+}
+
+#calibration-panel input[type="range"] {
+	width: 100%;
+	cursor: pointer;
+}
+
+#calibration-panel .checkbox-row label {
+	justify-content: flex-start;
+	gap: 8px;
+	margin-bottom: 0;
+	cursor: pointer;
+}
+
+#calibration-panel input[type="checkbox"] {
+	cursor: pointer;
+}
+
+#calibration-panel .button-row {
+	display: flex;
+	gap: 6px;
+	margin-top: 10px;
+}
+
+#calibration-panel .panel-btn {
+	flex: 1;
+	padding: 6px 8px;
+	border: 1px solid rgba(126, 232, 250, 0.35);
+	border-radius: 6px;
+	background: rgba(126, 232, 250, 0.12);
+	color: #e6f9ff;
+	font-size: 11px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+#calibration-panel .panel-btn:hover {
+	background: rgba(126, 232, 250, 0.24);
+}
+
