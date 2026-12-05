@@ -307,14 +307,23 @@
 			function createPanoramaSphere() {
 
 				const textureLoader = new THREE.TextureLoader();
-				const panoramaTexture = textureLoader.load( './assets/panoramas/p0/equirectangular.webp' );
-				panoramaTexture.colorSpace = THREE.SRGBColorSpace;
+				const faces = [ 'px', 'nx', 'py', 'ny', 'pz', 'nz' ];
+				const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 
-				const sphereGeometry = new THREE.SphereGeometry( SPHERE_RADIUS, 60, 40 );
-				sphereGeometry.scale( 1, 1, - 1 );
+				const materials = faces.map( ( face ) => {
 
-				const sphereMaterial = new THREE.MeshBasicMaterial( { map: panoramaTexture } );
-				sphereMesh = new THREE.Mesh( sphereGeometry, sphereMaterial );
+					const texture = textureLoader.load( `./assets/panoramas/p0/cubemap/${ face }.webp` );
+					texture.colorSpace = THREE.SRGBColorSpace;
+					texture.anisotropy = maxAnisotropy;
+					return new THREE.MeshBasicMaterial( { map: texture } );
+
+				} );
+
+				const boxSize = SPHERE_RADIUS * 2;
+				const boxGeometry = new THREE.BoxGeometry( boxSize, boxSize, boxSize );
+				boxGeometry.scale( 1, 1, - 1 );
+
+				sphereMesh = new THREE.Mesh( boxGeometry, materials );
 				scene.add( sphereMesh );
 
 			}
