@@ -66,6 +66,16 @@
 				<p class="panel-hint">WASD / Setas ou clique no retângulo amarelo no modo Andar.</p>
 
 				<div class="control-row">
+					<label for="avatar-model-select">
+						<span>Modelo do avatar</span>
+					</label>
+					<select id="avatar-model-select" style="width:100%;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.85);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);">
+						<option value="./assets/models/Xbot.glb" selected>Xbot (Atual)</option>
+						<option value="./assets/models/RobotExpressive.glb">RobotExpressive (Novo)</option>
+					</select>
+				</div>
+
+				<div class="control-row">
 					<label for="avatar-height-slider">
 						<span>Altura do avatar</span>
 						<strong id="avatar-height-value">90</strong>
@@ -87,6 +97,37 @@
 						<strong id="camera-follow-height-value">85%</strong>
 					</label>
 					<input id="camera-follow-height-slider" type="range" min="0" max="100" step="5" value="85">
+				</div>
+
+				<div id="robot-controls" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.2);">
+					<div class="control-row">
+						<label for="robot-state-select">
+							<span>Estado (State)</span>
+						</label>
+						<select id="robot-state-select" style="width:100%;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.85);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);">
+							<option value="Idle" selected>Idle</option>
+							<option value="Walking">Walking</option>
+							<option value="Running">Running</option>
+							<option value="Dance">Dance</option>
+							<option value="Death">Death</option>
+							<option value="Sitting">Sitting</option>
+							<option value="Standing">Standing</option>
+						</select>
+					</div>
+
+					<div class="control-row">
+						<label><span>Emotes</span></label>
+						<div class="button-row" style="flex-wrap:wrap;gap:6px;">
+							<button class="panel-btn robot-emote-btn" data-emote="Jump" type="button">Jump</button>
+							<button class="panel-btn robot-emote-btn" data-emote="Yes" type="button">Yes</button>
+							<button class="panel-btn robot-emote-btn" data-emote="No" type="button">No</button>
+							<button class="panel-btn robot-emote-btn" data-emote="Wave" type="button">Wave</button>
+							<button class="panel-btn robot-emote-btn" data-emote="Punch" type="button">Punch</button>
+							<button class="panel-btn robot-emote-btn" data-emote="ThumbsUp" type="button">ThumbsUp</button>
+						</div>
+					</div>
+
+					<div id="robot-expressions-container"></div>
 				</div>
 			</div>
 
@@ -147,7 +188,7 @@
 			const floorRaycaster = new THREE.Raycaster();
 			const DOWN_DIR = new THREE.Vector3( 0, - 1, 0 );
 
-			// Avatar (Xbot.glb)
+			// Avatar (Xbot.glb / RobotExpressive.glb)
 			let avatarRoot;
 			let avatarModel = null;
 			let avatarNaturalHeight = 1;
@@ -158,6 +199,11 @@
 			let avatarMixer = null;
 			let idleAction = null;
 			let walkAction = null;
+			let avatarActions = {};
+			let activeAction = null;
+			let previousAction = null;
+			let robotState = 'Idle';
+			let isRobotExpressive = false;
 			let currentAnimState = 'Idle';
 			let walkTarget = null;
 			let walkTargetRing = null;
@@ -315,6 +361,28 @@
 				const loader = new GLTFLoader();
 				loader.load( url, ( gltf ) => {
 
+					if ( avatarMixer ) {
+
+						avatarMixer.stopAllAction();
+						avatarMixer = null;
+
+					}
+
+					if ( avatarModel ) {
+
+						avatarRoot.remove( avatarModel );
+						avatarModel = null;
+
+					}
+
+					idleAction = null;
+					walkAction = null;
+					avatarActions = {};
+					activeAction = null;
+					previousAction = null;
+					currentAnimState = 'Idle';
+					isRobotExpressive = url.includes( 'RobotExpressive' );
+
 					avatarModel = gltf.scene;
 					avatarModel.traverse( ( obj ) => {
 
@@ -330,17 +398,51 @@
 					if ( gltf.animations && gltf.animations.length > 0 ) {
 
 						avatarMixer = new THREE.AnimationMixer( avatarModel );
-						const idleClip = gltf.animations.find( ( c ) => c.name.toLowerCase() === 'idle' ) || gltf.animations[ 0 ];
-						const walkClip = gltf.animations.find( ( c ) => c.name.toLowerCase() === 'walk' ) || gltf.animations[ 3 ] || gltf.animations[ 0 ];
 
-						idleAction = avatarMixer.clipAction( idleClip );
-						walkAction = avatarMixer.clipAction( walkClip );
-						idleAction.play();
-						walkAction.play();
-						walkAction.setEffectiveWeight( 0 );
+						if ( isRobotExpressive ) {
+
+							const emotes = [ 'Jump', 'Yes', 'No', 'Wave', 'Punch', 'ThumbsUp' ];
+							const oneShotStates = [ 'Death', 'Sitting', 'Standing' ];
+
+							for ( let i = 0; i < gltf.animations.length; i ++ ) {
+
+								const clip = gltf.animations[ i ];
+								const action = avatarMixer.clipAction( clip );
+								avatarActions[ clip.name ] = action;
+
+								if ( emotes.includes( clip.name ) || oneShotStates.includes( clip.name ) ) {
+
+									action.clampWhenFinished = true;
+									action.loop = THREE.LoopOnce;
+
+								}
+
+							}
+
+							idleAction = avatarActions[ 'Idle' ] || avatarMixer.clipAction( gltf.animations[ 0 ] );
+							walkAction = avatarActions[ 'Walking' ] || idleAction;
+							activeAction = idleAction;
+							if ( activeAction ) activeAction.play();
+							robotState = 'Idle';
+
+						} else {
+
+							const idleClip = gltf.animations.find( ( c ) => c.name.toLowerCase() === 'idle' ) || gltf.animations[ 0 ];
+							const walkClip = gltf.animations.find( ( c ) => c.name.toLowerCase() === 'walk' ) || gltf.animations[ 3 ] || gltf.animations[ 0 ];
+
+							idleAction = avatarMixer.clipAction( idleClip );
+							walkAction = avatarMixer.clipAction( walkClip );
+							idleAction.play();
+							walkAction.play();
+							walkAction.setEffectiveWeight( 0 );
+
+						}
+
 						avatarMixer.update( 0 );
 
 					}
+
+					setupRobotControls( avatarModel );
 
 					avatarModel.position.set( 0, 0, 0 );
 					avatarModel.scale.setScalar( 1 );
@@ -352,13 +454,99 @@
 					avatarRoot.add( avatarModel );
 					applyAvatarHeight( avatarHeight );
 
-					if ( floorTrianglePoints.length >= 3 ) {
+					if ( floorTrianglePoints.length >= 3 && avatarRoot.position.lengthSq() === 0 ) {
 
 						placeAvatarAtFirstTriangle();
 
 					}
 
 				} );
+
+			}
+
+			function fadeToAction( name, duration ) {
+
+				const nextAction = avatarActions[ name ];
+				if ( ! nextAction || nextAction === activeAction ) return;
+
+				previousAction = activeAction;
+				activeAction = nextAction;
+
+				if ( previousAction ) {
+
+					previousAction.fadeOut( duration );
+
+				}
+
+				activeAction
+					.reset()
+					.setEffectiveTimeScale( 1 )
+					.setEffectiveWeight( 1 )
+					.fadeIn( duration )
+					.play();
+
+			}
+
+			function setupRobotControls( model ) {
+
+				const robotControlsEl = document.getElementById( 'robot-controls' );
+				const expressionsContainer = document.getElementById( 'robot-expressions-container' );
+				const stateSelect = document.getElementById( 'robot-state-select' );
+
+				if ( ! robotControlsEl || ! expressionsContainer ) return;
+
+				if ( ! isRobotExpressive ) {
+
+					robotControlsEl.style.display = 'none';
+					expressionsContainer.innerHTML = '';
+					return;
+
+				}
+
+				robotControlsEl.style.display = 'block';
+				if ( stateSelect ) stateSelect.value = 'Idle';
+
+				expressionsContainer.innerHTML = '';
+				const face = model.getObjectByName( 'Head_4' );
+				if ( face && face.morphTargetDictionary && face.morphTargetInfluences ) {
+
+					const expressions = Object.keys( face.morphTargetDictionary );
+					for ( let i = 0; i < expressions.length; i ++ ) {
+
+						const exprName = expressions[ i ];
+						const exprIndex = face.morphTargetDictionary[ exprName ];
+						const row = document.createElement( 'div' );
+						row.className = 'control-row';
+
+						const label = document.createElement( 'label' );
+						const nameSpan = document.createElement( 'span' );
+						nameSpan.textContent = exprName;
+						const valStrong = document.createElement( 'strong' );
+						valStrong.textContent = '0.00';
+						label.appendChild( nameSpan );
+						label.appendChild( valStrong );
+
+						const slider = document.createElement( 'input' );
+						slider.type = 'range';
+						slider.min = '0';
+						slider.max = '1';
+						slider.step = '0.01';
+						slider.value = String( face.morphTargetInfluences[ exprIndex ] || 0 );
+						slider.addEventListener( 'input', ( e ) => {
+
+							const val = parseFloat( e.target.value );
+							face.morphTargetInfluences[ exprIndex ] = val;
+							valStrong.textContent = val.toFixed( 2 );
+
+						} );
+
+						row.appendChild( label );
+						row.appendChild( slider );
+						expressionsContainer.appendChild( row );
+
+					}
+
+				}
 
 			}
 
@@ -377,6 +565,16 @@
 			}
 
 			function setAvatarAnimation( state ) {
+
+				if ( isRobotExpressive ) {
+
+					if ( currentAnimState === state ) return;
+					currentAnimState = state;
+					const targetName = state === 'Walk' ? 'Walking' : robotState;
+					fadeToAction( targetName, 0.2 );
+					return;
+
+				}
 
 				if ( ! idleAction || ! walkAction || currentAnimState === state ) return;
 
@@ -728,6 +926,53 @@
 
 					interactionMode = 'walk';
 					updateUiStatus();
+
+				} );
+
+				const avatarModelSelect = document.getElementById( 'avatar-model-select' );
+				if ( avatarModelSelect ) {
+
+					avatarModelSelect.addEventListener( 'change', ( e ) => {
+
+						loadAvatar( e.target.value );
+
+					} );
+
+				}
+
+				const robotStateSelect = document.getElementById( 'robot-state-select' );
+				if ( robotStateSelect ) {
+
+					robotStateSelect.addEventListener( 'change', ( e ) => {
+
+						if ( ! isRobotExpressive ) return;
+						robotState = e.target.value;
+						fadeToAction( robotState, 0.5 );
+
+					} );
+
+				}
+
+				document.querySelectorAll( '.robot-emote-btn' ).forEach( ( btn ) => {
+
+					btn.addEventListener( 'click', () => {
+
+						if ( ! isRobotExpressive || ! avatarMixer ) return;
+						const emoteName = btn.getAttribute( 'data-emote' );
+						if ( ! emoteName ) return;
+
+						fadeToAction( emoteName, 0.2 );
+
+						const restoreState = () => {
+
+							avatarMixer.removeEventListener( 'finished', restoreState );
+							fadeToAction( robotState, 0.2 );
+
+						};
+
+						avatarMixer.addEventListener( 'finished', restoreState );
+
+					} );
 
 				} );
 
