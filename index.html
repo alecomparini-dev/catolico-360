@@ -10,7 +10,12 @@
 		<div id="container"></div>
 		<div id="info">Católico 360 — Esfera 360° | Clique 4x para gerar um retângulo de chão</div>
 
-		<aside id="control-panel" aria-label="Demarcação do chão e controle do avatar">
+		<button id="menu-toggle-btn" type="button" aria-expanded="false" aria-controls="control-panel">
+			<span id="menu-toggle-icon" aria-hidden="true">&#9776;</span>
+			<span id="menu-toggle-label">Menu</span>
+		</button>
+
+		<aside id="control-panel" class="is-collapsed" aria-label="Demarcação do chão e controle do avatar">
 			<div id="marking-status" class="panel-status">Cliques pendentes: 0 / 4 | Retângulos: 0</div>
 			<p class="panel-hint">Arraste para girar a foto 360°. Role o scroll para zoom (FOV).</p>
 
@@ -143,6 +148,12 @@
 			</div>
 		</aside>
 
+		<div id="joystick-zone" aria-label="Joystick para controlar o avatar">
+			<div id="joystick-base">
+				<div id="joystick-stick"></div>
+			</div>
+		</div>
+
 		<script type="importmap">
 			{
 				"imports": {
@@ -212,6 +223,8 @@
 			// Controles e modos
 			let interactionMode = 'mark'; // 'mark' | 'walk'
 			const pressedKeys = new Set();
+			const joystickInput = { x: 0, y: 0, active: false, pointerId: null };
+			const JOYSTICK_DEADZONE = 0.08;
 			const clock = new THREE.Clock();
 			const cameraForward = new THREE.Vector3();
 			const cameraRight = new THREE.Vector3();
@@ -899,6 +912,13 @@
 			function setupUi() {
 
 				ui = {
+					menuToggleBtn: document.getElementById( 'menu-toggle-btn' ),
+					menuToggleIcon: document.getElementById( 'menu-toggle-icon' ),
+					menuToggleLabel: document.getElementById( 'menu-toggle-label' ),
+					controlPanel: document.getElementById( 'control-panel' ),
+					joystickZone: document.getElementById( 'joystick-zone' ),
+					joystickBase: document.getElementById( 'joystick-base' ),
+					joystickStick: document.getElementById( 'joystick-stick' ),
 					markingStatus: document.getElementById( 'marking-status' ),
 					modeMarkBtn: document.getElementById( 'mode-mark-btn' ),
 					modeWalkBtn: document.getElementById( 'mode-walk-btn' ),
@@ -920,6 +940,26 @@
 					copyPointsBtn: document.getElementById( 'copy-points-btn' ),
 					applyPointsBtn: document.getElementById( 'apply-points-btn' ),
 				};
+
+				const setMenuOpen = ( isOpen ) => {
+
+					ui.controlPanel.classList.toggle( 'is-collapsed', ! isOpen );
+					ui.menuToggleBtn.classList.toggle( 'is-open', isOpen );
+					ui.menuToggleBtn.setAttribute( 'aria-expanded', String( isOpen ) );
+					ui.menuToggleIcon.innerHTML = isOpen ? '&#10005;' : '&#9776;';
+					ui.menuToggleLabel.textContent = isOpen ? 'Fechar' : 'Menu';
+
+				};
+
+				ui.menuToggleBtn.addEventListener( 'click', ( e ) => {
+
+					e.stopPropagation();
+					const isCurrentlyOpen = ! ui.controlPanel.classList.contains( 'is-collapsed' );
+					setMenuOpen( ! isCurrentlyOpen );
+
+				} );
+
+				setupJoystick();
 
 				ui.modeMarkBtn.addEventListener( 'click', () => {
 
@@ -1130,6 +1170,87 @@
 
 			}
 
+			function setupJoystick() {
+
+				if ( ! ui || ! ui.joystickZone || ! ui.joystickBase || ! ui.joystickStick ) return;
+
+				const updateStickFromPointer = ( clientX, clientY ) => {
+
+					const rect = ui.joystickBase.getBoundingClientRect();
+					const centerX = rect.left + rect.width / 2;
+					const centerY = rect.top + rect.height / 2;
+					const maxRadius = Math.max( 1, ( rect.width - ui.joystickStick.offsetWidth ) / 2 );
+
+					let dx = clientX - centerX;
+					let dy = clientY - centerY;
+					const dist = Math.hypot( dx, dy );
+
+					if ( dist > maxRadius ) {
+
+						dx = ( dx / dist ) * maxRadius;
+						dy = ( dy / dist ) * maxRadius;
+
+					}
+
+					ui.joystickStick.style.transform = `translate3d(${ dx }px, ${ dy }px, 0)`;
+					joystickInput.x = dx / maxRadius;
+					joystickInput.y = - dy / maxRadius; // cima = positivo (para frente)
+
+				};
+
+				const resetJoystick = () => {
+
+					joystickInput.active = false;
+					joystickInput.pointerId = null;
+					joystickInput.x = 0;
+					joystickInput.y = 0;
+					ui.joystickZone.classList.remove( 'is-active' );
+					ui.joystickStick.style.transform = 'translate3d(0px, 0px, 0px)';
+
+				};
+
+				ui.joystickZone.addEventListener( 'pointerdown', ( event ) => {
+
+					event.preventDefault();
+					event.stopPropagation();
+					if ( joystickInput.pointerId !== null ) return;
+
+					joystickInput.active = true;
+					joystickInput.pointerId = event.pointerId;
+					ui.joystickZone.classList.add( 'is-active' );
+					ui.joystickZone.setPointerCapture( event.pointerId );
+					updateStickFromPointer( event.clientX, event.clientY );
+
+				} );
+
+				ui.joystickZone.addEventListener( 'pointermove', ( event ) => {
+
+					if ( ! joystickInput.active || event.pointerId !== joystickInput.pointerId ) return;
+					event.preventDefault();
+					event.stopPropagation();
+					updateStickFromPointer( event.clientX, event.clientY );
+
+				} );
+
+				const handlePointerEnd = ( event ) => {
+
+					if ( event.pointerId !== joystickInput.pointerId ) return;
+					event.stopPropagation();
+					if ( ui.joystickZone.hasPointerCapture( event.pointerId ) ) {
+
+						ui.joystickZone.releasePointerCapture( event.pointerId );
+
+					}
+					resetJoystick();
+
+				};
+
+				ui.joystickZone.addEventListener( 'pointerup', handlePointerEnd );
+				ui.joystickZone.addEventListener( 'pointercancel', handlePointerEnd );
+				window.addEventListener( 'blur', resetJoystick );
+
+			}
+
 			function setCameraFov( fov ) {
 
 				const clamped = THREE.MathUtils.clamp( fov, MIN_FOV, MAX_FOV );
@@ -1204,7 +1325,7 @@
 
 				}
 
-				// Movimento por teclado (WASD / Setas)
+				// Movimento por teclado (WASD / Setas) + Joystick virtual
 				let forwardInput = 0;
 				let rightInput = 0;
 
@@ -1213,10 +1334,22 @@
 				if ( pressedKeys.has( 'KeyD' ) || pressedKeys.has( 'ArrowRight' ) ) rightInput += 1;
 				if ( pressedKeys.has( 'KeyA' ) || pressedKeys.has( 'ArrowLeft' ) ) rightInput -= 1;
 
+				const joyMagnitude = Math.hypot( joystickInput.x, joystickInput.y );
+				if ( joyMagnitude > JOYSTICK_DEADZONE ) {
+
+					forwardInput += joystickInput.y;
+					rightInput += joystickInput.x;
+
+				}
+
+				const inputMagnitude = Math.min( 1, Math.hypot( forwardInput, rightInput ) );
+				let speedScale = 1;
+
 				moveVector.set( 0, 0, 0 );
 
-				if ( forwardInput !== 0 || rightInput !== 0 ) {
+				if ( inputMagnitude > JOYSTICK_DEADZONE ) {
 
+					speedScale = inputMagnitude;
 					walkTarget = null;
 					walkTargetRing.visible = false;
 
@@ -1258,7 +1391,7 @@
 
 				}
 
-				const step = walkSpeed * delta;
+				const step = walkSpeed * speedScale * delta;
 				const curX = avatarRoot.position.x;
 				const curZ = avatarRoot.position.z;
 				const nextX = curX + moveVector.x * step;

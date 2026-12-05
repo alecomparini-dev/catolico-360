@@ -32,10 +32,10 @@ body {
 
 #control-panel {
 	position: absolute;
-	top: 12px;
+	top: 56px;
 	right: 12px;
 	width: 290px;
-	max-height: calc(100vh - 24px);
+	max-height: calc(100vh - 68px);
 	overflow-y: auto;
 	padding: 12px 14px;
 	box-sizing: border-box;
@@ -44,9 +44,49 @@ body {
 	-webkit-backdrop-filter: blur(8px);
 	border: 1px solid rgba(255, 255, 255, 0.16);
 	border-radius: 10px;
-	z-index: 2;
+	z-index: 3;
 	font-size: 12px;
 	line-height: 1.4;
+	transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+}
+
+#control-panel.is-collapsed {
+	opacity: 0;
+	pointer-events: none;
+	transform: translateY(-8px);
+	visibility: hidden;
+}
+
+#menu-toggle-btn {
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	z-index: 4;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 14px;
+	border-radius: 999px;
+	border: 1px solid rgba(255, 255, 255, 0.24);
+	background: rgba(12, 16, 22, 0.84);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+	color: #f8fafc;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+	transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+#menu-toggle-btn:hover {
+	background: rgba(24, 32, 44, 0.92);
+	border-color: rgba(126, 232, 250, 0.5);
+}
+
+#menu-toggle-btn.is-open {
+	border-color: rgba(255, 230, 0, 0.65);
+	color: #fff9c4;
 }
 
 #control-panel .panel-status {
@@ -159,4 +199,82 @@ body {
 	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 	font-size: 10.5px;
 	line-height: 1.35;
+}
+
+#joystick-zone {
+	position: fixed;
+	left: 20px;
+	bottom: 20px;
+	width: 124px;
+	height: 124px;
+	z-index: 3;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+#joystick-base {
+	position: relative;
+	width: 112px;
+	height: 112px;
+	border-radius: 50%;
+	background: rgba(12, 16, 22, 0.45);
+	border: 2px solid rgba(255, 255, 255, 0.25);
+	backdrop-filter: blur(6px);
+	-webkit-backdrop-filter: blur(6px);
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+#joystick-zone.is-active #joystick-base {
+	border-color: rgba(255, 230, 0, 0.78);
+	background: rgba(12, 16, 22, 0.65);
+}
+
+#joystick-stick {
+	width: 46px;
+	height: 46px;
+	border-radius: 50%;
+	background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.95), rgba(203, 213, 225, 0.75));
+	border: 2px solid rgba(255, 255, 255, 0.9);
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+	pointer-events: none;
+	will-change: transform;
+}
+
+#joystick-zone.is-active #joystick-stick {
+	background: radial-gradient(circle at 35% 35%, #fff799, #ffe600);
+	border-color: #ffffff;
+}
+
+@media (max-width: 640px) {
+	#info {
+		padding: 10px 96px 10px 12px;
+		font-size: 11px;
+		line-height: 1.3;
+		text-align: left;
+	}
+
+	#control-panel {
+		width: calc(100vw - 24px);
+		max-width: 320px;
+	}
+
+	#joystick-zone {
+		left: 14px;
+		bottom: 14px;
+		width: 116px;
+		height: 116px;
+	}
+
+	#joystick-base {
+		width: 104px;
+		height: 104px;
+	}
 }
