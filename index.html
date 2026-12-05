@@ -72,6 +72,7 @@
 					<select id="avatar-model-select" style="width:100%;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.85);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);">
 						<option value="./assets/models/Xbot.glb" selected>Xbot (Atual)</option>
 						<option value="./assets/models/RobotExpressive.glb">RobotExpressive (Novo)</option>
+						<option value="./assets/models/Soldier.glb">Soldier</option>
 					</select>
 				</div>
 
@@ -188,7 +189,7 @@
 			const floorRaycaster = new THREE.Raycaster();
 			const DOWN_DIR = new THREE.Vector3( 0, - 1, 0 );
 
-			// Avatar (Xbot.glb / RobotExpressive.glb)
+			// Avatar (Xbot.glb / RobotExpressive.glb / Soldier.glb)
 			let avatarRoot;
 			let avatarModel = null;
 			let avatarNaturalHeight = 1;
@@ -384,6 +385,11 @@
 					isRobotExpressive = url.includes( 'RobotExpressive' );
 
 					avatarModel = gltf.scene;
+					if ( url.includes( 'Soldier' ) ) {
+
+						avatarModel.rotation.y = Math.PI;
+
+					}
 					avatarModel.traverse( ( obj ) => {
 
 						if ( obj.isMesh ) {
