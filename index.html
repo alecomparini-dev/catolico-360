@@ -1,148 +1,94 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 	<head>
-		<title>Católico 360 — Cena Cubemap (Escala Métrica)</title>
+		<title>Católico 360 — Demarcação na Esfera + Avatar</title>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 		<link type="text/css" rel="stylesheet" href="./main.css">
 	</head>
 	<body>
 		<div id="container"></div>
-		<div id="info">Católico 360 — Escala Real (1 unidade = 1 m)</div>
+		<div id="info">Católico 360 — Esfera 360° | Clique 4x para gerar um retângulo de chão</div>
 
-		<aside id="calibration-panel" aria-label="Calibração métrica da cena">
-			<div class="panel-scale">1 unidade = 1 m | Grade: 1 m × 1 m</div>
+		<aside id="control-panel" aria-label="Demarcação do chão e controle do avatar">
+			<div id="marking-status" class="panel-status">Cliques pendentes: 0 / 4 | Retângulos: 0</div>
+			<p class="panel-hint">Arraste para girar a foto 360°. Role o scroll para zoom (FOV).</p>
 
-			<div class="control-row">
-				<label for="capture-height-slider">
-					<span>Altura da foto (m)</span>
-					<strong id="capture-height-value">1.30 m</strong>
-				</label>
-				<input id="capture-height-slider" type="range" min="1.00" max="2.20" step="0.05" value="1.30">
+			<div class="button-row">
+				<button id="mode-mark-btn" class="panel-btn is-active" type="button">Marcar Chão (4x)</button>
+				<button id="mode-walk-btn" class="panel-btn" type="button">Andar no Chão</button>
 			</div>
 
-			<div class="control-row">
-				<label for="floor-y-slider">
-					<span>Altura do plano (Y)</span>
-					<strong id="floor-y-value">-7.20 m</strong>
-				</label>
-				<input id="floor-y-slider" type="range" min="-15.00" max="5.00" step="0.05" value="-7.20">
+			<div class="button-row">
+				<button id="undo-point-btn" class="panel-btn" type="button">Desfazer Ponto</button>
+				<button id="undo-rect-btn" class="panel-btn" type="button">Desfazer Retângulo</button>
 			</div>
 
-			<div class="control-row">
-				<label for="fov-slider">
-					<span>FOV (°)</span>
-					<strong id="fov-value">90°</strong>
-				</label>
-				<input id="fov-slider" type="range" min="45" max="90" step="1" value="90">
+			<div class="button-row">
+				<button id="clear-floor-btn" class="panel-btn panel-btn-warn" type="button">Limpar Tudo</button>
 			</div>
 
-			<div class="control-row checkbox-row">
-				<label for="toggle-grid">
-					<input id="toggle-grid" type="checkbox" checked>
-					<span>Mostrar chão / grade (1 m)</span>
-				</label>
+			<div class="panel-section">
+				<h2 class="section-title">Visualização</h2>
+
+				<div class="control-row checkbox-row">
+					<label for="toggle-floor-fill">
+						<input id="toggle-floor-fill" type="checkbox" checked>
+						<span>Mostrar preenchimento amarelo</span>
+					</label>
+				</div>
+
+				<div class="control-row checkbox-row">
+					<label for="toggle-floor-edges">
+						<input id="toggle-floor-edges" type="checkbox" checked>
+						<span>Mostrar bordas dos triângulos</span>
+					</label>
+				</div>
+
+				<div class="control-row checkbox-row">
+					<label for="toggle-avatar">
+						<input id="toggle-avatar" type="checkbox" checked>
+						<span>Mostrar avatar no chão</span>
+					</label>
+				</div>
+
+				<div class="control-row">
+					<label for="fov-slider">
+						<span>Zoom / FOV (°)</span>
+						<strong id="fov-value">50°</strong>
+					</label>
+					<input id="fov-slider" type="range" min="20" max="90" step="1" value="50">
+				</div>
 			</div>
 
 			<div class="panel-section">
 				<h2 class="section-title">Avatar</h2>
+				<p class="panel-hint">WASD / Setas ou clique no retângulo amarelo no modo Andar.</p>
 
 				<div class="control-row">
 					<label for="avatar-height-slider">
-						<span>Altura do avatar (m)</span>
-						<strong id="avatar-height-value">10.25 m</strong>
+						<span>Altura do avatar</span>
+						<strong id="avatar-height-value">90</strong>
 					</label>
-					<input id="avatar-height-slider" type="range" min="0.50" max="15.00" step="0.05" value="10.25">
+					<input id="avatar-height-slider" type="range" min="15" max="250" step="5" value="90">
 				</div>
 
 				<div class="control-row">
-					<label for="avatar-x-slider">
-						<span>Avatar X (m)</span>
-						<strong id="avatar-x-value">-1.80 m</strong>
+					<label for="avatar-speed-slider">
+						<span>Velocidade de caminhada</span>
+						<strong id="avatar-speed-value">120</strong>
 					</label>
-					<input id="avatar-x-slider" type="range" min="-15.00" max="15.00" step="0.10" value="-1.80">
-				</div>
-
-				<div class="control-row">
-					<label for="avatar-z-slider">
-						<span>Avatar Z (m)</span>
-						<strong id="avatar-z-value">0.70 m</strong>
-					</label>
-					<input id="avatar-z-slider" type="range" min="-15.00" max="15.00" step="0.10" value="0.70">
+					<input id="avatar-speed-slider" type="range" min="20" max="300" step="10" value="120">
 				</div>
 			</div>
 
 			<div class="panel-section">
-				<h2 class="section-title">Câmera &amp; Órbita 3D</h2>
-
-				<div class="control-row">
-					<label for="camera-x-slider">
-						<span>Câmera X (m)</span>
-						<strong id="camera-x-value">-1.71 m</strong>
-					</label>
-					<input id="camera-x-slider" type="range" min="-45.00" max="45.00" step="0.01" value="-1.71">
-				</div>
-
-				<div class="control-row">
-					<label for="camera-y-slider">
-						<span>Câmera Y (m)</span>
-						<strong id="camera-y-value">2.43 m</strong>
-					</label>
-					<input id="camera-y-slider" type="range" min="-45.00" max="45.00" step="0.01" value="2.43">
-				</div>
-
-				<div class="control-row">
-					<label for="camera-z-slider">
-						<span>Câmera Z (m)</span>
-						<strong id="camera-z-value">-3.19 m</strong>
-					</label>
-					<input id="camera-z-slider" type="range" min="-45.00" max="45.00" step="0.01" value="-3.19">
-				</div>
-
-				<div class="control-row">
-					<label for="camera-radius-slider">
-						<span>Distância / Raio (m)</span>
-						<strong id="camera-radius-value">3.83 m</strong>
-					</label>
-					<input id="camera-radius-slider" type="range" min="0.50" max="45.00" step="0.01" value="3.83">
-				</div>
-
-				<div class="control-row">
-					<label for="camera-polar-slider">
-						<span>Ângulo polar (0° topo)</span>
-						<strong id="camera-polar-value">70°</strong>
-					</label>
-					<input id="camera-polar-slider" type="range" min="5" max="150" step="1" value="70">
-				</div>
-
-				<div class="control-row checkbox-row">
-					<label for="camera-follow-avatar">
-						<input id="camera-follow-avatar" type="checkbox">
-						<span>Focar órbita no avatar</span>
-					</label>
-				</div>
-
-				<div class="control-row checkbox-row">
-					<label for="lock-polar-angle">
-						<input id="lock-polar-angle" type="checkbox">
-						<span>Travar ângulo (órbita 360°)</span>
-					</label>
-				</div>
-
-				<div class="control-row checkbox-row">
-					<label for="dynamic-distance">
-						<input id="dynamic-distance" type="checkbox">
-						<span>Distância dinâmica (jogo 3D)</span>
-					</label>
-				</div>
-
+				<h2 class="section-title">Pontos (Vector3)</h2>
+				<p class="panel-hint">Copie os pontos abaixo e me envie, ou cole aqui e clique em Plotar.</p>
+				<textarea id="points-output" class="points-textarea" spellcheck="false" placeholder="Clique 4 vezes no chão da foto para gerar os pontos..."></textarea>
 				<div class="button-row">
-					<button id="preset-top45-btn" class="panel-btn" type="button">45° Topo (Órbita)</button>
-					<button id="preset-default-btn" class="panel-btn" type="button">Padrão 3ª Pessoa</button>
-				</div>
-
-				<div class="button-row">
-					<button id="restore-defaults-btn" class="panel-btn panel-btn-restore" type="button">Restaurar Padrão Inicial</button>
+					<button id="copy-points-btn" class="panel-btn" type="button">Copiar Pontos</button>
+					<button id="apply-points-btn" class="panel-btn" type="button">Plotar Colados</button>
 				</div>
 			</div>
 		</aside>
@@ -163,57 +109,59 @@
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-			const CUBEMAP_FACES = [ 'px', 'nx', 'py', 'ny', 'pz', 'nz' ];
+			// Cole aqui os pontos exportados quando quiser fixar o chão no código:
+			const PREDEFINED_FLOOR_POINTS = [];
 
-			const SCENE_CONFIG = {
-				unitLabel: 'm',
-				skyboxSizeMeters: 100,       // 100 m x 100 m x 100 m cube
-				captureHeightMeters: 1.30,   // calibrated height of the 360° cubemap center
-				floorY: - 7.20,              // lowered floor plane (Y) for perspective proportion
-				floorSizeMeters: 12,         // 12 m x 12 m floor plane (1 square = 1 m x 1 m)
-				showGrid: true,
-				avatarHeightMeters: 10.25,   // calibrated avatar model height matching floorY = -7.20 m
-				avatarInitialPos: { x: - 1.80, z: 0.70 },
-				cameraFov: 90,
-				cameraNear: 0.1,
-				cameraFar: 500,
-				cameraInitialPos: { x: - 1.71, y: 2.43, z: - 3.19 },
-				cameraInitialTarget: { x: 0.00, y: 1.12, z: - 0.02 },
-				followAvatar: false,
-				lockPolarAngle: false,
-				dynamicDistance: false,
-				minPolarAngle: THREE.MathUtils.degToRad( 5 ),
-				maxPolarAngle: Math.PI * 0.85,
-				minDistance: 0.5,
-				maxDistance: 48,
-			};
+			const SPHERE_RADIUS = 500;
+			const DRAG_THRESHOLD = 0.005;
+			const MIN_FOV = 20;
+			const MAX_FOV = 90;
 
-			let camera, controls;
-			let renderer;
-			let scene;
-			let skyBox;
-			let floorRoot;
-			let calibrationGroup;
+			let camera, controls, renderer, scene;
+			let sphereMesh;
+
+			// Geometria e objetos da demarcação de chão
+			let floorGeometry;
+			let floorMaterial;
+			let floorMesh;
+			let floorWireframe = null;
+			let floorShadowMesh;
+			let pendingMarkersGroup;
+
+			// Estado dos pontos demarcados
+			let pendingPoints = [];
+			let floorTrianglePoints = []; // múltiplo de 3 (cada retângulo = 2 triângulos = 6 Vector3)
+
+			// Raycaster (igual ao learn-english-360)
+			const raycaster = new THREE.Raycaster();
+			const pointerDownCoord = new THREE.Vector2();
+			const pointerCurrentCoord = new THREE.Vector2();
+			const floorRaycaster = new THREE.Raycaster();
+			const DOWN_DIR = new THREE.Vector3( 0, - 1, 0 );
+
+			// Avatar (Soldier.glb)
 			let avatarRoot;
 			let avatarModel = null;
 			let avatarNaturalHeight = 1;
 			let avatarNaturalMinY = 0;
-			let currentAvatarHeight = SCENE_CONFIG.avatarHeightMeters;
+			let avatarHeight = 90;
+			let walkSpeed = 120;
 			let avatarMixer = null;
+			let idleAction = null;
+			let walkAction = null;
+			let currentAnimState = 'Idle';
+			let walkTarget = null;
+			let walkTargetRing = null;
 
+			// Controles e modos
+			let interactionMode = 'mark'; // 'mark' | 'walk'
+			const pressedKeys = new Set();
 			const clock = new THREE.Clock();
-			const sphericalHelper = new THREE.Spherical();
-			const offsetHelper = new THREE.Vector3();
+			const cameraForward = new THREE.Vector3();
+			const cameraRight = new THREE.Vector3();
+			const moveVector = new THREE.Vector3();
 
-			let isUpdatingCameraFromHud = false;
-			let followAvatar = SCENE_CONFIG.followAvatar;
-			let lockPolarAngle = SCENE_CONFIG.lockPolarAngle;
-			let dynamicDistanceEnabled = SCENE_CONFIG.dynamicDistance;
-			let dynamicBaseRadius = 3.83;
-			let lastTrackedPhi = 0;
-			let lastTrackedRadius = 3.83;
-
-			let hudRefs = null;
+			let ui = null;
 
 			init();
 
@@ -231,170 +179,125 @@
 
 				scene = new THREE.Scene();
 
-				camera = new THREE.PerspectiveCamera(
-					SCENE_CONFIG.cameraFov,
-					window.innerWidth / window.innerHeight,
-					SCENE_CONFIG.cameraNear,
-					SCENE_CONFIG.cameraFar
-				);
-				camera.position.set(
-					SCENE_CONFIG.cameraInitialPos.x,
-					SCENE_CONFIG.cameraInitialPos.y,
-					SCENE_CONFIG.cameraInitialPos.z
-				);
+				// Câmera e esfera idênticas ao Scene360Builder do exemplo
+				camera = new THREE.PerspectiveCamera( 50, window.innerWidth / window.innerHeight, 1, 1100 );
+				camera.position.set( 1, 0.6, - 1.2 );
 
 				controls = new OrbitControls( camera, renderer.domElement );
+				controls.target.set( 0, 0, 0 );
 				controls.enableDamping = true;
-				controls.dampingFactor = 0.08;
-				controls.enableZoom = true;
-				controls.minDistance = SCENE_CONFIG.minDistance;
-				controls.maxDistance = SCENE_CONFIG.maxDistance;
-				controls.enablePan = true;
-				controls.screenSpacePanning = false;
-				controls.rotateSpeed = 0.6;
-				controls.minPolarAngle = SCENE_CONFIG.minPolarAngle;
-				controls.maxPolarAngle = SCENE_CONFIG.maxPolarAngle;
+				controls.dampingFactor = 0.05;
+				controls.rotateSpeed = - 0.20;
+				controls.enableZoom = false;
+				controls.enablePan = false;
+				controls.update();
 
 				setupLights();
+				createPanoramaSphere();
+				createFloorObjects();
+				createAvatarObjects();
+				setupUi();
+				setupEvents();
 
-				const textures = loadCubemapTextures( './assets/panoramas/p0/cubemap' );
-				const materials = textures.map( ( map ) => new THREE.MeshBasicMaterial( { map } ) );
+				if ( PREDEFINED_FLOOR_POINTS.length >= 3 ) {
 
-				const cubeSize = SCENE_CONFIG.skyboxSizeMeters;
-				skyBox = new THREE.Mesh( new THREE.BoxGeometry( cubeSize, cubeSize, cubeSize ), materials );
-				skyBox.geometry.scale( 1, 1, - 1 );
-				skyBox.position.set( 0, SCENE_CONFIG.captureHeightMeters, 0 );
-				scene.add( skyBox );
+					floorTrianglePoints = PREDEFINED_FLOOR_POINTS.map( ( p ) => p.clone() );
+					rebuildFloorGeometry( true );
 
-				floorRoot = new THREE.Group();
-				floorRoot.position.y = SCENE_CONFIG.floorY;
-				scene.add( floorRoot );
+				} else {
 
-				const shadowFloor = createShadowFloor( SCENE_CONFIG.floorSizeMeters );
-				floorRoot.add( shadowFloor );
+					updateUiStatus();
 
-				calibrationGroup = createFloorCalibrationGroup( SCENE_CONFIG.floorSizeMeters );
-				calibrationGroup.visible = SCENE_CONFIG.showGrid;
-				floorRoot.add( calibrationGroup );
-
-				avatarRoot = new THREE.Group();
-				avatarRoot.position.set(
-					SCENE_CONFIG.avatarInitialPos.x,
-					0,
-					SCENE_CONFIG.avatarInitialPos.z
-				);
-				floorRoot.add( avatarRoot );
-
-				controls.target.set(
-					SCENE_CONFIG.cameraInitialTarget.x,
-					SCENE_CONFIG.cameraInitialTarget.y,
-					SCENE_CONFIG.cameraInitialTarget.z
-				);
-				controls.update();
-				controls.saveState();
+				}
 
 				loadAvatar( './assets/models/Soldier.glb' );
-				setupCalibrationHud();
-				syncCameraHudFromScene();
-
-				controls.addEventListener( 'change', () => {
-
-					if ( ! isUpdatingCameraFromHud ) {
-
-						syncCameraHudFromScene();
-
-					}
-
-				} );
-
-				window.addEventListener( 'resize', onWindowResize );
 
 			}
 
 			function setupLights() {
 
-				const hemiLight = new THREE.HemisphereLight( 0xffffff, 0x8d6e53, 1.4 );
-				hemiLight.position.set( 0, 10, 0 );
+				const hemiLight = new THREE.HemisphereLight( 0xffffff, 0x8d6e53, 1.5 );
+				hemiLight.position.set( 0, 300, 0 );
 				scene.add( hemiLight );
 
 				const dirLight = new THREE.DirectionalLight( 0xffffff, 1.6 );
-				dirLight.position.set( 6, 18, 8 );
+				dirLight.position.set( 200, 500, 250 );
 				dirLight.castShadow = true;
-				dirLight.shadow.mapSize.set( 1024, 1024 );
-				dirLight.shadow.camera.top = 15;
-				dirLight.shadow.camera.bottom = - 15;
-				dirLight.shadow.camera.left = - 15;
-				dirLight.shadow.camera.right = 15;
-				dirLight.shadow.camera.near = 0.5;
-				dirLight.shadow.camera.far = 60;
+				dirLight.shadow.mapSize.set( 2048, 2048 );
+				dirLight.shadow.camera.top = 600;
+				dirLight.shadow.camera.bottom = - 600;
+				dirLight.shadow.camera.left = - 600;
+				dirLight.shadow.camera.right = 600;
+				dirLight.shadow.camera.near = 10;
+				dirLight.shadow.camera.far = 1400;
 				dirLight.shadow.bias = - 0.0005;
 				scene.add( dirLight );
 
 			}
 
-			function loadCubemapTextures( baseUrl ) {
+			function createPanoramaSphere() {
 
-				const loader = new THREE.TextureLoader();
+				const textureLoader = new THREE.TextureLoader();
+				const panoramaTexture = textureLoader.load( './assets/panoramas/p0/equirectangular.webp' );
+				panoramaTexture.colorSpace = THREE.SRGBColorSpace;
 
-				return CUBEMAP_FACES.map( ( face ) => {
+				const sphereGeometry = new THREE.SphereGeometry( SPHERE_RADIUS, 60, 40 );
+				sphereGeometry.scale( 1, 1, - 1 );
 
-					const texture = loader.load( `${ baseUrl }/${ face }.webp` );
-					texture.colorSpace = THREE.SRGBColorSpace;
-					texture.wrapS = THREE.ClampToEdgeWrapping;
-					texture.wrapT = THREE.ClampToEdgeWrapping;
-					texture.minFilter = THREE.LinearFilter;
-					return texture;
-
-				} );
+				const sphereMaterial = new THREE.MeshBasicMaterial( { map: panoramaTexture } );
+				sphereMesh = new THREE.Mesh( sphereGeometry, sphereMaterial );
+				scene.add( sphereMesh );
 
 			}
 
-			function createShadowFloor( floorSizeMeters ) {
+			function createFloorObjects() {
 
-				const geometry = new THREE.PlaneGeometry( floorSizeMeters, floorSizeMeters );
-				const material = new THREE.ShadowMaterial( { opacity: 0.35 } );
-				const mesh = new THREE.Mesh( geometry, material );
-				mesh.rotation.x = - Math.PI / 2;
-				mesh.position.y = 0.001;
-				mesh.receiveShadow = true;
-				return mesh;
+				floorGeometry = new THREE.BufferGeometry();
 
-			}
-
-			function createFloorCalibrationGroup( floorSizeMeters ) {
-
-				const group = new THREE.Group();
-
-				const floorGeometry = new THREE.PlaneGeometry( floorSizeMeters, floorSizeMeters );
-				const floorMaterial = new THREE.MeshBasicMaterial( {
-					color: 0x00d4ff,
-					transparent: true,
-					opacity: 0.10,
+				floorMaterial = new THREE.MeshBasicMaterial( {
+					color: new THREE.Color( '#FFE600' ),
 					side: THREE.DoubleSide,
+					transparent: true,
+					opacity: 0.45,
 					depthWrite: false,
 				} );
 
-				const floorMesh = new THREE.Mesh( floorGeometry, floorMaterial );
-				floorMesh.rotation.x = - Math.PI / 2;
-				floorMesh.position.y = 0;
-				group.add( floorMesh );
+				floorMesh = new THREE.Mesh( floorGeometry, floorMaterial );
+				floorMesh.renderOrder = 1;
+				scene.add( floorMesh );
 
-				const gridHelper = new THREE.GridHelper(
-					floorSizeMeters,
-					floorSizeMeters,
-					0x00ffcc,
-					0xffffff
-				);
-				gridHelper.position.y = 0.002;
-				gridHelper.material.transparent = true;
-				gridHelper.material.opacity = 0.35;
-				group.add( gridHelper );
+				const shadowMaterial = new THREE.ShadowMaterial( {
+					opacity: 0.4,
+					side: THREE.DoubleSide,
+				} );
+				floorShadowMesh = new THREE.Mesh( floorGeometry, shadowMaterial );
+				floorShadowMesh.receiveShadow = true;
+				floorShadowMesh.renderOrder = 2;
+				scene.add( floorShadowMesh );
 
-				const axesHelper = new THREE.AxesHelper( 1 );
-				axesHelper.position.set( 0, 0.005, 0 );
-				group.add( axesHelper );
+				pendingMarkersGroup = new THREE.Group();
+				scene.add( pendingMarkersGroup );
 
-				return group;
+				const ringGeo = new THREE.RingGeometry( 4, 8, 24 );
+				ringGeo.rotateX( - Math.PI / 2 );
+				const ringMat = new THREE.MeshBasicMaterial( {
+					color: 0x00ffcc,
+					side: THREE.DoubleSide,
+					transparent: true,
+					opacity: 0.9,
+				} );
+				walkTargetRing = new THREE.Mesh( ringGeo, ringMat );
+				walkTargetRing.visible = false;
+				walkTargetRing.renderOrder = 3;
+				scene.add( walkTargetRing );
+
+			}
+
+			function createAvatarObjects() {
+
+				avatarRoot = new THREE.Group();
+				avatarRoot.visible = false;
+				scene.add( avatarRoot );
 
 			}
 
@@ -404,7 +307,7 @@
 				loader.load( url, ( gltf ) => {
 
 					avatarModel = gltf.scene;
-					avatarModel.rotation.y = 0;
+					avatarModel.rotation.y = Math.PI; // Soldier.glb olha para -Z; gira 180° para alinhar com +Z
 					avatarModel.traverse( ( obj ) => {
 
 						if ( obj.isMesh ) {
@@ -419,8 +322,14 @@
 					if ( gltf.animations && gltf.animations.length > 0 ) {
 
 						avatarMixer = new THREE.AnimationMixer( avatarModel );
-						const idleClip = gltf.animations.find( ( clip ) => clip.name === 'Idle' ) || gltf.animations[ 0 ];
-						avatarMixer.clipAction( idleClip ).play();
+						const idleClip = gltf.animations.find( ( c ) => c.name === 'Idle' ) || gltf.animations[ 0 ];
+						const walkClip = gltf.animations.find( ( c ) => c.name === 'Walk' ) || gltf.animations[ 3 ] || gltf.animations[ 0 ];
+
+						idleAction = avatarMixer.clipAction( idleClip );
+						walkAction = avatarMixer.clipAction( walkClip );
+						idleAction.play();
+						walkAction.play();
+						walkAction.setEffectiveWeight( 0 );
 						avatarMixer.update( 0 );
 
 					}
@@ -433,527 +342,577 @@
 					avatarNaturalMinY = box.min.y;
 
 					avatarRoot.add( avatarModel );
+					applyAvatarHeight( avatarHeight );
 
-					applyAvatarHeight( currentAvatarHeight );
+					if ( floorTrianglePoints.length >= 3 ) {
+
+						placeAvatarAtFirstTriangle();
+
+					}
 
 				} );
 
 			}
 
-			function applyAvatarHeight( targetHeightMeters ) {
+			function applyAvatarHeight( targetHeight ) {
 
-				currentAvatarHeight = targetHeightMeters;
+				avatarHeight = targetHeight;
 				if ( ! avatarModel ) return;
 
-				const scale = targetHeightMeters / avatarNaturalHeight;
+				const scale = targetHeight / avatarNaturalHeight;
 				avatarModel.scale.setScalar( scale );
 				avatarModel.position.y = - avatarNaturalMinY * scale;
 
 			}
 
-			function getAvatarTargetPosition( out = new THREE.Vector3() ) {
+			function setAvatarAnimation( state ) {
 
-				return out.set(
-					avatarRoot.position.x,
-					floorRoot.position.y + currentAvatarHeight * 0.65,
-					avatarRoot.position.z
-				);
+				if ( ! idleAction || ! walkAction || currentAnimState === state ) return;
 
-			}
+				currentAnimState = state;
+				if ( state === 'Walk' ) {
 
-			function followAvatarTargetIfNeeded() {
+					walkAction.reset();
+					walkAction.setEffectiveWeight( 1 );
+					idleAction.crossFadeTo( walkAction, 0.2, false );
 
-				if ( ! followAvatar ) return;
+				} else {
 
-				const prevTarget = controls.target.clone();
-				const nextTarget = getAvatarTargetPosition();
-				const delta = nextTarget.clone().sub( prevTarget );
-
-				isUpdatingCameraFromHud = true;
-				controls.target.copy( nextTarget );
-				camera.position.add( delta );
-				controls.update();
-				isUpdatingCameraFromHud = false;
-
-				syncCameraHudFromScene();
-
-			}
-
-			function getCameraSpherical() {
-
-				offsetHelper.copy( camera.position ).sub( controls.target );
-				if ( offsetHelper.lengthSq() < 1e-6 ) {
-
-					offsetHelper.set( 0, 0, SCENE_CONFIG.minDistance );
-
-				}
-				sphericalHelper.setFromVector3( offsetHelper );
-				return sphericalHelper;
-
-			}
-
-			function getDynamicScale( phi ) {
-
-				const elev = THREE.MathUtils.clamp( ( Math.PI * 0.5 - phi ) / ( Math.PI * 0.5 ), - 0.5, 1.0 );
-				return 1.0 + elev * 0.9;
-
-			}
-
-			function setCameraPositionCartesian( x, y, z ) {
-
-				isUpdatingCameraFromHud = true;
-
-				camera.position.set( x, y, z );
-				const sph = getCameraSpherical();
-
-				if ( lockPolarAngle ) {
-
-					const clampedPhi = THREE.MathUtils.clamp( sph.phi, SCENE_CONFIG.minPolarAngle, SCENE_CONFIG.maxPolarAngle );
-					controls.minPolarAngle = clampedPhi;
-					controls.maxPolarAngle = clampedPhi;
-
-				}
-
-				if ( dynamicDistanceEnabled ) {
-
-					dynamicBaseRadius = sph.radius / getDynamicScale( sph.phi );
-
-				}
-
-				lastTrackedPhi = sph.phi;
-				lastTrackedRadius = sph.radius;
-
-				controls.update();
-				isUpdatingCameraFromHud = false;
-				syncCameraHudFromScene();
-
-			}
-
-			function setCameraOrbitSpherical( { radius, phi, theta } = {} ) {
-
-				isUpdatingCameraFromHud = true;
-
-				const sph = getCameraSpherical();
-				if ( radius !== undefined ) sph.radius = THREE.MathUtils.clamp( radius, SCENE_CONFIG.minDistance, SCENE_CONFIG.maxDistance );
-				if ( phi !== undefined ) sph.phi = THREE.MathUtils.clamp( phi, SCENE_CONFIG.minPolarAngle, SCENE_CONFIG.maxPolarAngle );
-				if ( theta !== undefined ) sph.theta = theta;
-
-				if ( dynamicDistanceEnabled && radius === undefined && phi !== undefined ) {
-
-					sph.radius = THREE.MathUtils.clamp(
-						dynamicBaseRadius * getDynamicScale( sph.phi ),
-						SCENE_CONFIG.minDistance,
-						SCENE_CONFIG.maxDistance
-					);
-
-				} else if ( dynamicDistanceEnabled && radius !== undefined ) {
-
-					dynamicBaseRadius = sph.radius / getDynamicScale( sph.phi );
-
-				}
-
-				offsetHelper.setFromSpherical( sph );
-				camera.position.copy( controls.target ).add( offsetHelper );
-
-				if ( lockPolarAngle ) {
-
-					controls.minPolarAngle = sph.phi;
-					controls.maxPolarAngle = sph.phi;
-
-				}
-
-				lastTrackedPhi = sph.phi;
-				lastTrackedRadius = sph.radius;
-
-				controls.update();
-				isUpdatingCameraFromHud = false;
-				syncCameraHudFromScene();
-
-			}
-
-			function applyDynamicDistanceIfNeeded() {
-
-				if ( ! dynamicDistanceEnabled || isUpdatingCameraFromHud ) return;
-
-				const sph = getCameraSpherical();
-
-				if ( Math.abs( sph.radius - lastTrackedRadius ) > 1e-3 ) {
-
-					dynamicBaseRadius = sph.radius / getDynamicScale( sph.phi );
-					lastTrackedRadius = sph.radius;
-					lastTrackedPhi = sph.phi;
-					return;
-
-				}
-
-				if ( Math.abs( sph.phi - lastTrackedPhi ) > 1e-4 ) {
-
-					const targetRadius = THREE.MathUtils.clamp(
-						dynamicBaseRadius * getDynamicScale( sph.phi ),
-						SCENE_CONFIG.minDistance,
-						SCENE_CONFIG.maxDistance
-					);
-					sph.radius = targetRadius;
-					offsetHelper.setFromSpherical( sph );
-
-					isUpdatingCameraFromHud = true;
-					camera.position.copy( controls.target ).add( offsetHelper );
-					isUpdatingCameraFromHud = false;
-
-					lastTrackedPhi = sph.phi;
-					lastTrackedRadius = targetRadius;
-					syncCameraHudFromScene();
+					idleAction.reset();
+					idleAction.setEffectiveWeight( 1 );
+					walkAction.crossFadeTo( idleAction, 0.2, false );
 
 				}
 
 			}
 
-			function syncCameraHudFromScene() {
+			function orderQuadVertices( pts ) {
 
-				if ( ! hudRefs ) return;
+				const centroid = new THREE.Vector3();
+				for ( const p of pts ) centroid.add( p );
+				centroid.divideScalar( pts.length );
 
-				const sph = getCameraSpherical();
-				const polarDeg = Math.round( THREE.MathUtils.radToDeg( sph.phi ) );
+				const normal = centroid.clone().normalize();
+				const ref = Math.abs( normal.y ) < 0.9
+					? new THREE.Vector3( 0, 1, 0 )
+					: new THREE.Vector3( 1, 0, 0 );
+				const u = new THREE.Vector3().crossVectors( ref, normal ).normalize();
+				const v = new THREE.Vector3().crossVectors( normal, u ).normalize();
 
-				hudRefs.camXSlider.value = THREE.MathUtils.clamp( camera.position.x, - 45, 45 ).toFixed( 2 );
-				hudRefs.camXValue.textContent = `${ camera.position.x.toFixed( 2 ) } ${ SCENE_CONFIG.unitLabel }`;
+				const sorted = pts.slice().sort( ( a, b ) => {
 
-				hudRefs.camYSlider.value = THREE.MathUtils.clamp( camera.position.y, - 45, 45 ).toFixed( 2 );
-				hudRefs.camYValue.textContent = `${ camera.position.y.toFixed( 2 ) } ${ SCENE_CONFIG.unitLabel }`;
+					const da = a.clone().sub( centroid );
+					const db = b.clone().sub( centroid );
+					return Math.atan2( da.dot( v ), da.dot( u ) ) - Math.atan2( db.dot( v ), db.dot( u ) );
 
-				hudRefs.camZSlider.value = THREE.MathUtils.clamp( camera.position.z, - 45, 45 ).toFixed( 2 );
-				hudRefs.camZValue.textContent = `${ camera.position.z.toFixed( 2 ) } ${ SCENE_CONFIG.unitLabel }`;
+				} );
 
-				hudRefs.camRadiusSlider.value = THREE.MathUtils.clamp( sph.radius, 0.5, 45 ).toFixed( 2 );
-				hudRefs.camRadiusValue.textContent = `${ sph.radius.toFixed( 2 ) } ${ SCENE_CONFIG.unitLabel }`;
+				// 1 retângulo = 2 triângulos: (0, 1, 2) e (0, 2, 3)
+				return [
+					sorted[ 0 ], sorted[ 1 ], sorted[ 2 ],
+					sorted[ 0 ], sorted[ 2 ], sorted[ 3 ],
+				];
 
-				hudRefs.camPolarSlider.value = String( THREE.MathUtils.clamp( polarDeg, 5, 150 ) );
-				hudRefs.camPolarValue.textContent = `${ polarDeg }°`;
+			}
 
-				if ( ! dynamicDistanceEnabled ) {
+			function addPendingMarker( point ) {
 
-					lastTrackedPhi = sph.phi;
-					lastTrackedRadius = sph.radius;
+				const markerGeo = new THREE.SphereGeometry( 3.2, 16, 16 );
+				const markerMat = new THREE.MeshBasicMaterial( { color: 0xff3b30 } );
+				const marker = new THREE.Mesh( markerGeo, markerMat );
+				marker.position.copy( point );
+				marker.renderOrder = 4;
+				pendingMarkersGroup.add( marker );
+
+			}
+
+			function clearPendingMarkers() {
+
+				while ( pendingMarkersGroup.children.length > 0 ) {
+
+					const child = pendingMarkersGroup.children.pop();
+					child.geometry.dispose();
+					child.material.dispose();
 
 				}
 
 			}
 
-			function setupCalibrationHud() {
+			function snapToExistingVertex( point, threshold = 12 ) {
 
-				const heightSlider = document.getElementById( 'capture-height-slider' );
-				const heightValue = document.getElementById( 'capture-height-value' );
-				const floorYSlider = document.getElementById( 'floor-y-slider' );
-				const floorYValue = document.getElementById( 'floor-y-value' );
-				const fovSlider = document.getElementById( 'fov-slider' );
-				const fovValue = document.getElementById( 'fov-value' );
-				const avatarHeightSlider = document.getElementById( 'avatar-height-slider' );
-				const avatarHeightValue = document.getElementById( 'avatar-height-value' );
-				const avatarXSlider = document.getElementById( 'avatar-x-slider' );
-				const avatarXValue = document.getElementById( 'avatar-x-value' );
-				const avatarZSlider = document.getElementById( 'avatar-z-slider' );
-				const avatarZValue = document.getElementById( 'avatar-z-value' );
-				const toggleGrid = document.getElementById( 'toggle-grid' );
+				let closest = null;
+				let bestDist = threshold;
 
-				hudRefs = {
-					heightSlider,
-					heightValue,
-					floorYSlider,
-					floorYValue,
-					fovSlider,
-					fovValue,
-					avatarHeightSlider,
-					avatarHeightValue,
-					avatarXSlider,
-					avatarXValue,
-					avatarZSlider,
-					avatarZValue,
-					toggleGrid,
-					camXSlider: document.getElementById( 'camera-x-slider' ),
-					camXValue: document.getElementById( 'camera-x-value' ),
-					camYSlider: document.getElementById( 'camera-y-slider' ),
-					camYValue: document.getElementById( 'camera-y-value' ),
-					camZSlider: document.getElementById( 'camera-z-slider' ),
-					camZValue: document.getElementById( 'camera-z-value' ),
-					camRadiusSlider: document.getElementById( 'camera-radius-slider' ),
-					camRadiusValue: document.getElementById( 'camera-radius-value' ),
-					camPolarSlider: document.getElementById( 'camera-polar-slider' ),
-					camPolarValue: document.getElementById( 'camera-polar-value' ),
-					followAvatarToggle: document.getElementById( 'camera-follow-avatar' ),
-					lockPolarToggle: document.getElementById( 'lock-polar-angle' ),
-					dynamicDistanceToggle: document.getElementById( 'dynamic-distance' ),
-					presetTop45Btn: document.getElementById( 'preset-top45-btn' ),
-					presetDefaultBtn: document.getElementById( 'preset-default-btn' ),
-					restoreDefaultsBtn: document.getElementById( 'restore-defaults-btn' ),
-				};
+				for ( const v of floorTrianglePoints ) {
 
-				heightSlider.addEventListener( 'input', ( event ) => {
+					const d = point.distanceTo( v );
+					if ( d < bestDist ) {
 
-					const value = parseFloat( event.target.value );
-					skyBox.position.y = value;
-					heightValue.textContent = `${ value.toFixed( 2 ) } ${ SCENE_CONFIG.unitLabel }`;
-
-				} );
-
-				floorYSlider.addEventListener( 'input', ( event ) => {
-
-					const value = parseFloat( event.target.value );
-					floorRoot.position.y = value;
-					floorYValue.textContent = `${ value.toFixed( 2 ) } ${ SCENE_CONFIG.unitLabel }`;
-					followAvatarTargetIfNeeded();
-
-				} );
-
-				fovSlider.addEventListener( 'input', ( event ) => {
-
-					const value = parseFloat( event.target.value );
-					camera.fov = value;
-					camera.updateProjectionMatrix();
-					fovValue.textContent = `${ Math.round( value ) }°`;
-
-				} );
-
-				avatarHeightSlider.addEventListener( 'input', ( event ) => {
-
-					const value = parseFloat( event.target.value );
-					applyAvatarHeight( value );
-					avatarHeightValue.textContent = `${ value.toFixed( 2 ) } ${ SCENE_CONFIG.unitLabel }`;
-					followAvatarTargetIfNeeded();
-
-				} );
-
-				avatarXSlider.addEventListener( 'input', ( event ) => {
-
-					const value = parseFloat( event.target.value );
-					avatarRoot.position.x = value;
-					avatarXValue.textContent = `${ value.toFixed( 2 ) } ${ SCENE_CONFIG.unitLabel }`;
-					followAvatarTargetIfNeeded();
-
-				} );
-
-				avatarZSlider.addEventListener( 'input', ( event ) => {
-
-					const value = parseFloat( event.target.value );
-					avatarRoot.position.z = value;
-					avatarZValue.textContent = `${ value.toFixed( 2 ) } ${ SCENE_CONFIG.unitLabel }`;
-					followAvatarTargetIfNeeded();
-
-				} );
-
-				toggleGrid.addEventListener( 'change', ( event ) => {
-
-					calibrationGroup.visible = event.target.checked;
-
-				} );
-
-				const onCartesianInput = () => {
-
-					setCameraPositionCartesian(
-						parseFloat( hudRefs.camXSlider.value ),
-						parseFloat( hudRefs.camYSlider.value ),
-						parseFloat( hudRefs.camZSlider.value )
-					);
-
-				};
-
-				hudRefs.camXSlider.addEventListener( 'input', onCartesianInput );
-				hudRefs.camYSlider.addEventListener( 'input', onCartesianInput );
-				hudRefs.camZSlider.addEventListener( 'input', onCartesianInput );
-
-				hudRefs.camRadiusSlider.addEventListener( 'input', ( event ) => {
-
-					setCameraOrbitSpherical( { radius: parseFloat( event.target.value ) } );
-
-				} );
-
-				hudRefs.camPolarSlider.addEventListener( 'input', ( event ) => {
-
-					setCameraOrbitSpherical( { phi: THREE.MathUtils.degToRad( parseFloat( event.target.value ) ) } );
-
-				} );
-
-				hudRefs.followAvatarToggle.addEventListener( 'change', ( event ) => {
-
-					followAvatar = event.target.checked;
-					if ( followAvatar ) {
-
-						isUpdatingCameraFromHud = true;
-						controls.target.copy( getAvatarTargetPosition() );
-						controls.update();
-						isUpdatingCameraFromHud = false;
-						syncCameraHudFromScene();
+						bestDist = d;
+						closest = v;
 
 					}
 
-				} );
+				}
 
-				hudRefs.lockPolarToggle.addEventListener( 'change', ( event ) => {
+				return closest ? closest.clone() : point;
 
-					lockPolarAngle = event.target.checked;
-					if ( lockPolarAngle ) {
+			}
 
-						const phi = THREE.MathUtils.clamp(
-							getCameraSpherical().phi,
-							SCENE_CONFIG.minPolarAngle,
-							SCENE_CONFIG.maxPolarAngle
-						);
-						controls.minPolarAngle = phi;
-						controls.maxPolarAngle = phi;
+			function rebuildFloorGeometry( placeAvatar = false ) {
+
+				if ( floorWireframe ) {
+
+					scene.remove( floorWireframe );
+					floorWireframe.geometry.dispose();
+					floorWireframe.material.dispose();
+					floorWireframe = null;
+
+				}
+
+				if ( floorGeometry ) {
+
+					floorGeometry.dispose();
+
+				}
+
+				floorGeometry = new THREE.BufferGeometry();
+
+				if ( floorTrianglePoints.length >= 3 ) {
+
+					floorGeometry.setFromPoints( floorTrianglePoints );
+					floorGeometry.computeVertexNormals();
+					floorGeometry.computeBoundingBox();
+					floorGeometry.computeBoundingSphere();
+
+					floorMesh.geometry = floorGeometry;
+					floorShadowMesh.geometry = floorGeometry;
+
+					const wireGeo = new THREE.WireframeGeometry( floorGeometry );
+					const wireMat = new THREE.LineBasicMaterial( { color: 0x222222 } );
+					floorWireframe = new THREE.LineSegments( wireGeo, wireMat );
+					floorWireframe.visible = ui ? ui.toggleEdges.checked : true;
+					floorWireframe.renderOrder = 2;
+					scene.add( floorWireframe );
+
+					floorMesh.visible = ui ? ui.toggleFill.checked : true;
+					floorShadowMesh.visible = true;
+
+					if ( placeAvatar || ! avatarRoot.visible ) {
+
+						placeAvatarAtFirstTriangle();
+
+					}
+
+				} else {
+
+					floorMesh.geometry = floorGeometry;
+					floorShadowMesh.geometry = floorGeometry;
+					floorMesh.visible = false;
+					floorShadowMesh.visible = false;
+					avatarRoot.visible = false;
+					walkTarget = null;
+					walkTargetRing.visible = false;
+
+				}
+
+				syncPointsOutput();
+				updateUiStatus();
+
+			}
+
+			function placeAvatarAtFirstTriangle() {
+
+				if ( floorTrianglePoints.length < 3 ) return;
+
+				const center = new THREE.Vector3()
+					.add( floorTrianglePoints[ 0 ] )
+					.add( floorTrianglePoints[ 1 ] )
+					.add( floorTrianglePoints[ 2 ] )
+					.divideScalar( 3 );
+
+				const hit = findFloorHitAtXZ( center.x, center.z );
+				avatarRoot.position.copy( hit ? hit.point : center );
+				avatarRoot.visible = ui ? ui.toggleAvatar.checked : true;
+				walkTarget = null;
+				walkTargetRing.visible = false;
+				setAvatarAnimation( 'Idle' );
+
+			}
+
+			function findFloorHitAtXZ( x, z ) {
+
+				if ( floorTrianglePoints.length < 3 ) return null;
+
+				// Garante interseção mesmo se "Mostrar preenchimento amarelo" estiver desmarcado
+				const wasVisible = floorMesh.visible;
+				floorMesh.visible = true;
+				floorRaycaster.set( new THREE.Vector3( x, 1000, z ), DOWN_DIR );
+				const hits = floorRaycaster.intersectObject( floorMesh, false );
+				floorMesh.visible = wasVisible;
+
+				return hits.length > 0 ? hits[ 0 ] : null;
+
+			}
+
+			function syncPointsOutput() {
+
+				if ( ! ui ) return;
+
+				let text = '';
+				for ( let i = 0; i < floorTrianglePoints.length; i ++ ) {
+
+					if ( i % 6 === 0 ) {
+
+						text += `// Retângulo ${ ( i / 6 ) + 1 }\n`;
+
+					}
+					const p = floorTrianglePoints[ i ];
+					text += `new THREE.Vector3(${ p.x }, ${ p.y }, ${ p.z }),\n`;
+
+				}
+
+				ui.pointsOutput.value = text;
+
+				if ( text ) {
+
+					console.log( 'Pontos do chão demarcado:\n' + text );
+
+				}
+
+			}
+
+			function parsePointsFromText( raw ) {
+
+				const regex = /Vector3\(\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*,\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*,\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*\)/g;
+				const parsed = [];
+				let match;
+
+				while ( ( match = regex.exec( raw ) ) !== null ) {
+
+					parsed.push( new THREE.Vector3(
+						parseFloat( match[ 1 ] ),
+						parseFloat( match[ 2 ] ),
+						parseFloat( match[ 3 ] )
+					) );
+
+				}
+
+				return parsed;
+
+			}
+
+			function updateUiStatus() {
+
+				if ( ! ui ) return;
+
+				const rects = Math.floor( floorTrianglePoints.length / 6 );
+				const tris = Math.floor( floorTrianglePoints.length / 3 );
+				ui.markingStatus.textContent = `Cliques pendentes: ${ pendingPoints.length } / 4 | Retângulos: ${ rects } (${ tris } triângulos)`;
+
+				ui.modeMarkBtn.classList.toggle( 'is-active', interactionMode === 'mark' );
+				ui.modeWalkBtn.classList.toggle( 'is-active', interactionMode === 'walk' );
+
+			}
+
+			function getNormalizedCoords( event ) {
+
+				return {
+					x: ( event.clientX / window.innerWidth ) * 2 - 1,
+					y: - ( event.clientY / window.innerHeight ) * 2 + 1,
+				};
+
+			}
+
+			function isMoving( coord ) {
+
+				return Math.abs( pointerDownCoord.x - coord.x ) > DRAG_THRESHOLD
+					|| Math.abs( pointerDownCoord.y - coord.y ) > DRAG_THRESHOLD;
+
+			}
+
+			function handleCanvasClick( coord ) {
+
+				pointerCurrentCoord.set( coord.x, coord.y );
+				raycaster.setFromCamera( pointerCurrentCoord, camera );
+
+				if ( interactionMode === 'mark' ) {
+
+					const hits = raycaster.intersectObject( sphereMesh, false );
+					if ( hits.length === 0 ) return;
+
+					const hitPoint = snapToExistingVertex( hits[ 0 ].point.clone() );
+					pendingPoints.push( hitPoint );
+					addPendingMarker( hitPoint );
+
+					if ( pendingPoints.length === 4 ) {
+
+						const quadTris = orderQuadVertices( pendingPoints );
+						floorTrianglePoints.push( ...quadTris );
+						pendingPoints = [];
+						clearPendingMarkers();
+						rebuildFloorGeometry( floorTrianglePoints.length === 6 );
 
 					} else {
 
-						controls.minPolarAngle = SCENE_CONFIG.minPolarAngle;
-						controls.maxPolarAngle = SCENE_CONFIG.maxPolarAngle;
+						updateUiStatus();
 
 					}
 
-				} );
+				} else if ( interactionMode === 'walk' ) {
 
-				hudRefs.dynamicDistanceToggle.addEventListener( 'change', ( event ) => {
+					if ( floorTrianglePoints.length < 3 ) return;
 
-					dynamicDistanceEnabled = event.target.checked;
-					if ( dynamicDistanceEnabled ) {
+					const wasVisible = floorMesh.visible;
+					floorMesh.visible = true;
+					const hits = raycaster.intersectObject( floorMesh, false );
+					floorMesh.visible = wasVisible;
 
-						const sph = getCameraSpherical();
-						dynamicBaseRadius = sph.radius / getDynamicScale( sph.phi );
-						lastTrackedPhi = sph.phi;
-						lastTrackedRadius = sph.radius;
+					if ( hits.length > 0 ) {
 
-					}
-
-				} );
-
-				hudRefs.presetTop45Btn.addEventListener( 'click', () => {
-
-					lockPolarAngle = true;
-					hudRefs.lockPolarToggle.checked = true;
-					const sph = getCameraSpherical();
-					setCameraOrbitSpherical( {
-						radius: Math.max( sph.radius, 12 ),
-						phi: THREE.MathUtils.degToRad( 45 ),
-						theta: THREE.MathUtils.degToRad( 45 ),
-					} );
-
-				} );
-
-				hudRefs.presetDefaultBtn.addEventListener( 'click', () => {
-
-					lockPolarAngle = false;
-					hudRefs.lockPolarToggle.checked = false;
-					controls.minPolarAngle = SCENE_CONFIG.minPolarAngle;
-					controls.maxPolarAngle = SCENE_CONFIG.maxPolarAngle;
-
-					isUpdatingCameraFromHud = true;
-					if ( followAvatar ) {
-
-						const offsetX = SCENE_CONFIG.cameraInitialPos.x - SCENE_CONFIG.avatarInitialPos.x;
-						const offsetY = SCENE_CONFIG.cameraInitialPos.y - SCENE_CONFIG.floorY;
-						const offsetZ = SCENE_CONFIG.cameraInitialPos.z - SCENE_CONFIG.avatarInitialPos.z;
-						controls.target.copy( getAvatarTargetPosition() );
-						camera.position.set(
-							avatarRoot.position.x + offsetX,
-							floorRoot.position.y + offsetY,
-							avatarRoot.position.z + offsetZ
-						);
-
-					} else {
-
-						controls.target.set(
-							SCENE_CONFIG.cameraInitialTarget.x,
-							SCENE_CONFIG.cameraInitialTarget.y,
-							SCENE_CONFIG.cameraInitialTarget.z
-						);
-						camera.position.set(
-							SCENE_CONFIG.cameraInitialPos.x,
-							SCENE_CONFIG.cameraInitialPos.y,
-							SCENE_CONFIG.cameraInitialPos.z
-						);
+						walkTarget = hits[ 0 ].point.clone();
+						walkTargetRing.position.copy( walkTarget );
+						walkTargetRing.position.y += 1.5;
+						walkTargetRing.visible = true;
 
 					}
 
-					if ( dynamicDistanceEnabled ) {
-
-						const sph = getCameraSpherical();
-						dynamicBaseRadius = sph.radius / getDynamicScale( sph.phi );
-
-					}
-
-					controls.update();
-					isUpdatingCameraFromHud = false;
-					syncCameraHudFromScene();
-
-				} );
-
-				hudRefs.restoreDefaultsBtn.addEventListener( 'click', restoreDefaultSceneConfig );
+				}
 
 			}
 
-			function restoreDefaultSceneConfig() {
+			function setupUi() {
 
-				if ( ! hudRefs ) return;
+				ui = {
+					markingStatus: document.getElementById( 'marking-status' ),
+					modeMarkBtn: document.getElementById( 'mode-mark-btn' ),
+					modeWalkBtn: document.getElementById( 'mode-walk-btn' ),
+					undoPointBtn: document.getElementById( 'undo-point-btn' ),
+					undoRectBtn: document.getElementById( 'undo-rect-btn' ),
+					clearFloorBtn: document.getElementById( 'clear-floor-btn' ),
+					toggleFill: document.getElementById( 'toggle-floor-fill' ),
+					toggleEdges: document.getElementById( 'toggle-floor-edges' ),
+					toggleAvatar: document.getElementById( 'toggle-avatar' ),
+					fovSlider: document.getElementById( 'fov-slider' ),
+					fovValue: document.getElementById( 'fov-value' ),
+					avatarHeightSlider: document.getElementById( 'avatar-height-slider' ),
+					avatarHeightValue: document.getElementById( 'avatar-height-value' ),
+					avatarSpeedSlider: document.getElementById( 'avatar-speed-slider' ),
+					avatarSpeedValue: document.getElementById( 'avatar-speed-value' ),
+					pointsOutput: document.getElementById( 'points-output' ),
+					copyPointsBtn: document.getElementById( 'copy-points-btn' ),
+					applyPointsBtn: document.getElementById( 'apply-points-btn' ),
+				};
 
-				skyBox.position.y = SCENE_CONFIG.captureHeightMeters;
-				hudRefs.heightSlider.value = SCENE_CONFIG.captureHeightMeters.toFixed( 2 );
-				hudRefs.heightValue.textContent = `${ SCENE_CONFIG.captureHeightMeters.toFixed( 2 ) } ${ SCENE_CONFIG.unitLabel }`;
+				ui.modeMarkBtn.addEventListener( 'click', () => {
 
-				floorRoot.position.y = SCENE_CONFIG.floorY;
-				hudRefs.floorYSlider.value = SCENE_CONFIG.floorY.toFixed( 2 );
-				hudRefs.floorYValue.textContent = `${ SCENE_CONFIG.floorY.toFixed( 2 ) } ${ SCENE_CONFIG.unitLabel }`;
+					interactionMode = 'mark';
+					updateUiStatus();
 
-				camera.fov = SCENE_CONFIG.cameraFov;
+				} );
+
+				ui.modeWalkBtn.addEventListener( 'click', () => {
+
+					interactionMode = 'walk';
+					updateUiStatus();
+
+				} );
+
+				ui.undoPointBtn.addEventListener( 'click', () => {
+
+					if ( pendingPoints.length === 0 ) return;
+					pendingPoints.pop();
+					const lastMarker = pendingMarkersGroup.children.pop();
+					if ( lastMarker ) {
+
+						lastMarker.geometry.dispose();
+						lastMarker.material.dispose();
+
+					}
+					updateUiStatus();
+
+				} );
+
+				ui.undoRectBtn.addEventListener( 'click', () => {
+
+					if ( floorTrianglePoints.length >= 6 ) {
+
+						floorTrianglePoints.splice( - 6, 6 );
+						rebuildFloorGeometry( false );
+
+					} else if ( floorTrianglePoints.length > 0 ) {
+
+						floorTrianglePoints = [];
+						rebuildFloorGeometry( false );
+
+					}
+
+				} );
+
+				ui.clearFloorBtn.addEventListener( 'click', () => {
+
+					pendingPoints = [];
+					floorTrianglePoints = [];
+					clearPendingMarkers();
+					rebuildFloorGeometry( false );
+
+				} );
+
+				ui.toggleFill.addEventListener( 'change', ( e ) => {
+
+					if ( floorTrianglePoints.length >= 3 ) {
+
+						floorMesh.visible = e.target.checked;
+
+					}
+
+				} );
+
+				ui.toggleEdges.addEventListener( 'change', ( e ) => {
+
+					if ( floorWireframe ) {
+
+						floorWireframe.visible = e.target.checked;
+
+					}
+
+				} );
+
+				ui.toggleAvatar.addEventListener( 'change', ( e ) => {
+
+					if ( floorTrianglePoints.length >= 3 ) {
+
+						avatarRoot.visible = e.target.checked;
+
+					}
+
+				} );
+
+				ui.fovSlider.addEventListener( 'input', ( e ) => {
+
+					setCameraFov( parseFloat( e.target.value ) );
+
+				} );
+
+				ui.avatarHeightSlider.addEventListener( 'input', ( e ) => {
+
+					const val = parseFloat( e.target.value );
+					applyAvatarHeight( val );
+					ui.avatarHeightValue.textContent = String( val );
+
+				} );
+
+				ui.avatarSpeedSlider.addEventListener( 'input', ( e ) => {
+
+					walkSpeed = parseFloat( e.target.value );
+					ui.avatarSpeedValue.textContent = String( walkSpeed );
+
+				} );
+
+				ui.copyPointsBtn.addEventListener( 'click', async () => {
+
+					const text = ui.pointsOutput.value.trim();
+					if ( ! text ) return;
+
+					try {
+
+						await navigator.clipboard.writeText( text );
+						const orig = ui.copyPointsBtn.textContent;
+						ui.copyPointsBtn.textContent = 'Copiado!';
+						setTimeout( () => {
+
+							ui.copyPointsBtn.textContent = orig;
+
+						}, 1400 );
+
+					} catch {
+
+						ui.pointsOutput.select();
+
+					}
+
+				} );
+
+				ui.applyPointsBtn.addEventListener( 'click', () => {
+
+					const parsed = parsePointsFromText( ui.pointsOutput.value );
+					if ( parsed.length === 4 ) {
+
+						floorTrianglePoints = orderQuadVertices( parsed );
+
+					} else if ( parsed.length >= 3 ) {
+
+						const validCount = parsed.length - ( parsed.length % 3 );
+						floorTrianglePoints = parsed.slice( 0, validCount );
+
+					} else {
+
+						return;
+
+					}
+
+					pendingPoints = [];
+					clearPendingMarkers();
+					rebuildFloorGeometry( true );
+
+				} );
+
+			}
+
+			function setCameraFov( fov ) {
+
+				const clamped = THREE.MathUtils.clamp( fov, MIN_FOV, MAX_FOV );
+				camera.fov = clamped;
 				camera.updateProjectionMatrix();
-				hudRefs.fovSlider.value = String( SCENE_CONFIG.cameraFov );
-				hudRefs.fovValue.textContent = `${ Math.round( SCENE_CONFIG.cameraFov ) }°`;
 
-				calibrationGroup.visible = SCENE_CONFIG.showGrid;
-				hudRefs.toggleGrid.checked = SCENE_CONFIG.showGrid;
+				if ( ui ) {
 
-				applyAvatarHeight( SCENE_CONFIG.avatarHeightMeters );
-				hudRefs.avatarHeightSlider.value = SCENE_CONFIG.avatarHeightMeters.toFixed( 2 );
-				hudRefs.avatarHeightValue.textContent = `${ SCENE_CONFIG.avatarHeightMeters.toFixed( 2 ) } ${ SCENE_CONFIG.unitLabel }`;
+					ui.fovSlider.value = String( Math.round( clamped ) );
+					ui.fovValue.textContent = `${ Math.round( clamped ) }°`;
 
-				avatarRoot.position.set(
-					SCENE_CONFIG.avatarInitialPos.x,
-					0,
-					SCENE_CONFIG.avatarInitialPos.z
-				);
-				hudRefs.avatarXSlider.value = SCENE_CONFIG.avatarInitialPos.x.toFixed( 2 );
-				hudRefs.avatarXValue.textContent = `${ SCENE_CONFIG.avatarInitialPos.x.toFixed( 2 ) } ${ SCENE_CONFIG.unitLabel }`;
-				hudRefs.avatarZSlider.value = SCENE_CONFIG.avatarInitialPos.z.toFixed( 2 );
-				hudRefs.avatarZValue.textContent = `${ SCENE_CONFIG.avatarInitialPos.z.toFixed( 2 ) } ${ SCENE_CONFIG.unitLabel }`;
+				}
 
-				followAvatar = SCENE_CONFIG.followAvatar;
-				hudRefs.followAvatarToggle.checked = followAvatar;
+			}
 
-				lockPolarAngle = SCENE_CONFIG.lockPolarAngle;
-				hudRefs.lockPolarToggle.checked = lockPolarAngle;
-				controls.minPolarAngle = SCENE_CONFIG.minPolarAngle;
-				controls.maxPolarAngle = SCENE_CONFIG.maxPolarAngle;
+			function setupEvents() {
 
-				dynamicDistanceEnabled = SCENE_CONFIG.dynamicDistance;
-				hudRefs.dynamicDistanceToggle.checked = dynamicDistanceEnabled;
+				renderer.domElement.addEventListener( 'pointerdown', ( event ) => {
 
-				isUpdatingCameraFromHud = true;
-				controls.reset();
-				controls.target.set(
-					SCENE_CONFIG.cameraInitialTarget.x,
-					SCENE_CONFIG.cameraInitialTarget.y,
-					SCENE_CONFIG.cameraInitialTarget.z
-				);
-				camera.position.set(
-					SCENE_CONFIG.cameraInitialPos.x,
-					SCENE_CONFIG.cameraInitialPos.y,
-					SCENE_CONFIG.cameraInitialPos.z
-				);
-				controls.update();
-				isUpdatingCameraFromHud = false;
+					const coord = getNormalizedCoords( event );
+					pointerDownCoord.set( coord.x, coord.y );
 
-				const sph = getCameraSpherical();
-				dynamicBaseRadius = sph.radius / getDynamicScale( sph.phi );
-				lastTrackedPhi = sph.phi;
-				lastTrackedRadius = sph.radius;
+				} );
 
-				syncCameraHudFromScene();
+				renderer.domElement.addEventListener( 'pointerup', ( event ) => {
+
+					if ( event.button !== 0 && event.pointerType === 'mouse' ) return;
+					const coord = getNormalizedCoords( event );
+					if ( isMoving( coord ) ) return;
+					handleCanvasClick( coord );
+
+				} );
+
+				renderer.domElement.addEventListener( 'wheel', ( event ) => {
+
+					event.preventDefault();
+					setCameraFov( camera.fov + event.deltaY * 0.03 );
+
+				}, { passive: false } );
+
+				window.addEventListener( 'keydown', ( event ) => {
+
+					if ( document.activeElement === ui.pointsOutput ) return;
+					pressedKeys.add( event.code );
+
+				} );
+
+				window.addEventListener( 'keyup', ( event ) => {
+
+					pressedKeys.delete( event.code );
+
+				} );
+
+				window.addEventListener( 'resize', onWindowResize );
 
 			}
 
@@ -961,19 +920,163 @@
 
 				camera.aspect = window.innerWidth / window.innerHeight;
 				camera.updateProjectionMatrix();
-
 				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function updateAvatarMovement( delta ) {
+
+				if ( ! avatarRoot.visible || floorTrianglePoints.length < 3 ) {
+
+					setAvatarAnimation( 'Idle' );
+					return;
+
+				}
+
+				// Movimento por teclado (WASD / Setas)
+				let forwardInput = 0;
+				let rightInput = 0;
+
+				if ( pressedKeys.has( 'KeyW' ) || pressedKeys.has( 'ArrowUp' ) ) forwardInput += 1;
+				if ( pressedKeys.has( 'KeyS' ) || pressedKeys.has( 'ArrowDown' ) ) forwardInput -= 1;
+				if ( pressedKeys.has( 'KeyD' ) || pressedKeys.has( 'ArrowRight' ) ) rightInput += 1;
+				if ( pressedKeys.has( 'KeyA' ) || pressedKeys.has( 'ArrowLeft' ) ) rightInput -= 1;
+
+				moveVector.set( 0, 0, 0 );
+
+				if ( forwardInput !== 0 || rightInput !== 0 ) {
+
+					walkTarget = null;
+					walkTargetRing.visible = false;
+
+					camera.getWorldDirection( cameraForward );
+					cameraForward.y = 0;
+					if ( cameraForward.lengthSq() < 1e-6 ) cameraForward.set( 0, 0, 1 );
+					cameraForward.normalize();
+
+					cameraRight.crossVectors( cameraForward, new THREE.Vector3( 0, 1, 0 ) ).normalize();
+
+					moveVector
+						.addScaledVector( cameraForward, forwardInput )
+						.addScaledVector( cameraRight, rightInput )
+						.normalize();
+
+				} else if ( walkTarget ) {
+
+					const dx = walkTarget.x - avatarRoot.position.x;
+					const dz = walkTarget.z - avatarRoot.position.z;
+					const distXZ = Math.hypot( dx, dz );
+
+					if ( distXZ <= Math.max( 2, walkSpeed * delta ) ) {
+
+						const hit = findFloorHitAtXZ( walkTarget.x, walkTarget.z );
+						if ( hit ) avatarRoot.position.copy( hit.point );
+						walkTarget = null;
+						walkTargetRing.visible = false;
+						setAvatarAnimation( 'Idle' );
+						return;
+
+					}
+
+					moveVector.set( dx / distXZ, 0, dz / distXZ );
+
+				} else {
+
+					setAvatarAnimation( 'Idle' );
+					return;
+
+				}
+
+				const step = walkSpeed * delta;
+				const curX = avatarRoot.position.x;
+				const curZ = avatarRoot.position.z;
+				const nextX = curX + moveVector.x * step;
+				const nextZ = curZ + moveVector.z * step;
+
+				// Só move se o ponto continuar em cima da geometria demarcada (com deslize na borda e ponte para emendas)
+				let hit = findFloorHitAtXZ( nextX, nextZ );
+				let bridgedPoint = null;
+
+				if ( ! hit ) {
+
+					// Se houver uma pequena fresta entre dois retângulos adjacentes, tenta cruzar
+					for ( const probe of [ 6, 12, 18 ] ) {
+
+						const probeHit = findFloorHitAtXZ( curX + moveVector.x * probe, curZ + moveVector.z * probe );
+						if ( probeHit ) {
+
+							const t = step / probe;
+							bridgedPoint = new THREE.Vector3(
+								nextX,
+								THREE.MathUtils.lerp( avatarRoot.position.y, probeHit.point.y, t ),
+								nextZ
+							);
+							break;
+
+						}
+
+					}
+
+				}
+
+				// Se estiver indo por clique (Andar no Chão) até outro retângulo separado, permite cruzar o vão até o destino válido
+				if ( ! hit && ! bridgedPoint && walkTarget ) {
+
+					const remainingDist = Math.hypot( walkTarget.x - curX, walkTarget.z - curZ );
+					if ( remainingDist > 1e-4 ) {
+
+						const t = Math.min( 1, step / remainingDist );
+						bridgedPoint = new THREE.Vector3(
+							nextX,
+							THREE.MathUtils.lerp( avatarRoot.position.y, walkTarget.y, t ),
+							nextZ
+						);
+
+					}
+
+				}
+
+				if ( ! hit && ! bridgedPoint ) hit = findFloorHitAtXZ( nextX, curZ );
+				if ( ! hit && ! bridgedPoint ) hit = findFloorHitAtXZ( curX, nextZ );
+
+				const nextPoint = hit ? hit.point : bridgedPoint;
+
+				if ( nextPoint ) {
+
+					const movedDx = nextPoint.x - curX;
+					const movedDz = nextPoint.z - curZ;
+					avatarRoot.position.copy( nextPoint );
+
+					if ( movedDx * movedDx + movedDz * movedDz > 1e-4 ) {
+
+						const targetYaw = Math.atan2( movedDx, movedDz );
+						let diff = targetYaw - avatarRoot.rotation.y;
+						while ( diff > Math.PI ) diff -= Math.PI * 2;
+						while ( diff < - Math.PI ) diff += Math.PI * 2;
+						avatarRoot.rotation.y += diff * Math.min( 1, delta * 12 );
+
+					}
+
+					setAvatarAnimation( 'Walk' );
+
+				} else {
+
+					walkTarget = null;
+					walkTargetRing.visible = false;
+					setAvatarAnimation( 'Idle' );
+
+				}
 
 			}
 
 			function animate() {
 
-				const delta = clock.getDelta();
+				const delta = Math.min( clock.getDelta(), 0.1 );
+
+				updateAvatarMovement( delta );
 				if ( avatarMixer ) avatarMixer.update( delta );
 
 				controls.update();
-				applyDynamicDistanceIfNeeded();
-
 				renderer.render( scene, camera );
 
 			}
