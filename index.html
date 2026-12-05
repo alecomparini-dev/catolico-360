@@ -57,7 +57,7 @@
 						<span>Zoom / FOV (°)</span>
 						<strong id="fov-value">50°</strong>
 					</label>
-					<input id="fov-slider" type="range" min="20" max="90" step="1" value="50">
+					<input id="fov-slider" type="range" min="20" max="100" step="1" value="70">
 				</div>
 			</div>
 
@@ -115,7 +115,7 @@
 			const SPHERE_RADIUS = 500;
 			const DRAG_THRESHOLD = 0.005;
 			const MIN_FOV = 20;
-			const MAX_FOV = 90;
+			const MAX_FOV = 100;
 
 			let camera, controls, renderer, scene;
 			let sphereMesh;
@@ -139,7 +139,7 @@
 			const floorRaycaster = new THREE.Raycaster();
 			const DOWN_DIR = new THREE.Vector3( 0, - 1, 0 );
 
-			// Avatar (Soldier.glb)
+			// Avatar (Xbot.glb)
 			let avatarRoot;
 			let avatarModel = null;
 			let avatarNaturalHeight = 1;
@@ -210,7 +210,7 @@
 
 				}
 
-				loadAvatar( './assets/models/Soldier.glb' );
+				loadAvatar( './assets/models/Xbot.glb' );
 
 			}
 
@@ -307,7 +307,6 @@
 				loader.load( url, ( gltf ) => {
 
 					avatarModel = gltf.scene;
-					avatarModel.rotation.y = Math.PI; // Soldier.glb olha para -Z; gira 180° para alinhar com +Z
 					avatarModel.traverse( ( obj ) => {
 
 						if ( obj.isMesh ) {
@@ -322,8 +321,8 @@
 					if ( gltf.animations && gltf.animations.length > 0 ) {
 
 						avatarMixer = new THREE.AnimationMixer( avatarModel );
-						const idleClip = gltf.animations.find( ( c ) => c.name === 'Idle' ) || gltf.animations[ 0 ];
-						const walkClip = gltf.animations.find( ( c ) => c.name === 'Walk' ) || gltf.animations[ 3 ] || gltf.animations[ 0 ];
+						const idleClip = gltf.animations.find( ( c ) => c.name.toLowerCase() === 'idle' ) || gltf.animations[ 0 ];
+						const walkClip = gltf.animations.find( ( c ) => c.name.toLowerCase() === 'walk' ) || gltf.animations[ 3 ] || gltf.animations[ 0 ];
 
 						idleAction = avatarMixer.clipAction( idleClip );
 						walkAction = avatarMixer.clipAction( walkClip );
@@ -790,7 +789,7 @@
 
 				ui.fovSlider.addEventListener( 'input', ( e ) => {
 
-					setCameraFov( parseFloat( e.target.value ) );
+					setCameraFov( MIN_FOV + MAX_FOV - parseFloat( e.target.value ) );
 
 				} );
 
@@ -867,7 +866,7 @@
 
 				if ( ui ) {
 
-					ui.fovSlider.value = String( Math.round( clamped ) );
+					ui.fovSlider.value = String( Math.round( MIN_FOV + MAX_FOV - clamped ) );
 					ui.fovValue.textContent = `${ Math.round( clamped ) }°`;
 
 				}
