@@ -80,6 +80,14 @@
 					</label>
 					<input id="avatar-speed-slider" type="range" min="20" max="300" step="10" value="120">
 				</div>
+
+				<div class="control-row">
+					<label for="camera-follow-height-slider">
+						<span>Foco vertical da câmera (%)</span>
+						<strong id="camera-follow-height-value">85%</strong>
+					</label>
+					<input id="camera-follow-height-slider" type="range" min="0" max="100" step="5" value="85">
+				</div>
 			</div>
 
 			<div class="panel-section">
@@ -146,6 +154,7 @@
 			let avatarNaturalMinY = 0;
 			let avatarHeight = 90;
 			let walkSpeed = 120;
+			let cameraFollowHeightPct = 85;
 			let avatarMixer = null;
 			let idleAction = null;
 			let walkAction = null;
@@ -358,7 +367,10 @@
 				avatarHeight = targetHeight;
 				if ( ! avatarModel ) return;
 
-				const scale = targetHeight / avatarNaturalHeight;
+				const baseScale = targetHeight / avatarNaturalHeight;
+				const dist = avatarRoot.position.distanceTo( camera.position );
+				const refDist = 250;
+				const scale = dist > 0.001 ? baseScale * ( dist / refDist ) : baseScale;
 				avatarModel.scale.setScalar( scale );
 				avatarModel.position.y = - avatarNaturalMinY * scale;
 
@@ -698,6 +710,8 @@
 					avatarHeightValue: document.getElementById( 'avatar-height-value' ),
 					avatarSpeedSlider: document.getElementById( 'avatar-speed-slider' ),
 					avatarSpeedValue: document.getElementById( 'avatar-speed-value' ),
+					cameraFollowHeightSlider: document.getElementById( 'camera-follow-height-slider' ),
+					cameraFollowHeightValue: document.getElementById( 'camera-follow-height-value' ),
 					pointsOutput: document.getElementById( 'points-output' ),
 					copyPointsBtn: document.getElementById( 'copy-points-btn' ),
 					applyPointsBtn: document.getElementById( 'apply-points-btn' ),
@@ -805,6 +819,13 @@
 
 					walkSpeed = parseFloat( e.target.value );
 					ui.avatarSpeedValue.textContent = String( walkSpeed );
+
+				} );
+
+				ui.cameraFollowHeightSlider.addEventListener( 'input', ( e ) => {
+
+					cameraFollowHeightPct = parseFloat( e.target.value );
+					ui.cameraFollowHeightValue.textContent = `${ cameraFollowHeightPct }%`;
 
 				} );
 
@@ -1057,6 +1078,7 @@
 					}
 
 					setAvatarAnimation( 'Walk' );
+					followAvatarWithCamera( delta );
 
 				} else {
 
@@ -1068,11 +1090,29 @@
 
 			}
 
+			function followAvatarWithCamera( delta ) {
+
+				const dist = avatarRoot.position.distanceTo( camera.position );
+				const scaledHeight = dist > 0.001 ? avatarHeight * ( dist / 250 ) : avatarHeight;
+				const targetPos = new THREE.Vector3(
+					avatarRoot.position.x,
+					avatarRoot.position.y + scaledHeight * ( cameraFollowHeightPct / 100 ),
+					avatarRoot.position.z
+				);
+				const desiredDir = targetPos.sub( controls.target ).normalize();
+				const radius = Math.max( 0.001, camera.position.distanceTo( controls.target ) );
+				const currentDir = controls.target.clone().sub( camera.position ).normalize();
+				currentDir.lerp( desiredDir, Math.min( 1, delta * 8 ) ).normalize();
+				camera.position.copy( controls.target ).addScaledVector( currentDir, - radius );
+
+			}
+
 			function animate() {
 
 				const delta = Math.min( clock.getDelta(), 0.1 );
 
 				updateAvatarMovement( delta );
+				if ( avatarRoot.visible ) applyAvatarHeight( avatarHeight );
 				if ( avatarMixer ) avatarMixer.update( delta );
 
 				controls.update();
