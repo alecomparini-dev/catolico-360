@@ -230,6 +230,12 @@
 
 			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+			import {
+				buildNavMeshFromGeometryData,
+				findEdgeSlideTarget,
+				findNavPath,
+				findNearestPointOnNavMesh,
+			} from './floor-pathfinder.js';
 
 			// Cole aqui os pontos exportados quando quiser fixar o chão no código:
 			const PREDEFINED_FLOOR_POINTS = [];
@@ -255,6 +261,7 @@
 			// Estado dos pontos demarcados
 			let pendingPoints = [];
 			let floorPolygonPoints = []; // vértices do contorno do polígono único (Vector3 no plano horizontal)
+			let floorNavMesh = null;
 			const FLOOR_HORIZONTAL_PLANE = new THREE.Plane( new THREE.Vector3( 0, 1, 0 ), 0 );
 			const FIRST_POINT_CLOSE_THRESHOLD = 14;
 
@@ -285,6 +292,10 @@
 			let currentAnimState = 'Idle';
 			let walkTarget = null;
 			let walkTargetRing = null;
+			let walkPath = [];
+			let walkPathLine = null;
+			let walkPathMarkersGroup = null;
+			let lastWalkMarkerCount = - 1;
 
 			// Estado do espelho (plano refletor 3D transparente sobre a foto 360°)
 			let pendingMirrorDirs = [];
@@ -465,6 +476,20 @@
 				walkTargetRing.visible = false;
 				walkTargetRing.renderOrder = 3;
 				scene.add( walkTargetRing );
+
+				const pathLineMat = new THREE.LineBasicMaterial( {
+					color: 0x00ffcc,
+					transparent: true,
+					opacity: 0.92,
+				} );
+				walkPathLine = new THREE.Line( new THREE.BufferGeometry(), pathLineMat );
+				walkPathLine.visible = false;
+				walkPathLine.frustumCulled = false;
+				walkPathLine.renderOrder = 3;
+				scene.add( walkPathLine );
+
+				walkPathMarkersGroup = new THREE.Group();
+				scene.add( walkPathMarkersGroup );
 
 			}
 
@@ -884,6 +909,16 @@
 					floorMesh.visible = ui ? ui.toggleFill.checked : true;
 					floorShadowMesh.visible = true;
 
+					const posAttr = floorGeometry.attributes.position;
+					const indexAttr = floorGeometry.index;
+					floorNavMesh = buildNavMeshFromGeometryData(
+						posAttr.array,
+						indexAttr ? indexAttr.array : null,
+						floorY
+					);
+
+					clearWalkNavigation();
+
 					if ( placeAvatar || ! avatarRoot.visible ) {
 
 						placeAvatarOnFloor();
@@ -897,9 +932,9 @@
 					floorShadowMesh.geometry = floorGeometry;
 					floorMesh.visible = false;
 					floorShadowMesh.visible = false;
+					floorNavMesh = null;
 					avatarRoot.visible = false;
-					walkTarget = null;
-					walkTargetRing.visible = false;
+					clearWalkNavigation();
 
 				}
 
@@ -937,9 +972,86 @@
 
 				avatarRoot.position.copy( hit ? hit.point : center );
 				avatarRoot.visible = ui ? ui.toggleAvatar.checked : true;
-				walkTarget = null;
-				walkTargetRing.visible = false;
+				clearWalkNavigation();
 				setAvatarAnimation( 'Idle' );
+
+			}
+
+			function clearWalkPathMarkers() {
+
+				if ( ! walkPathMarkersGroup ) return;
+
+				while ( walkPathMarkersGroup.children.length > 0 ) {
+
+					const child = walkPathMarkersGroup.children.pop();
+					child.geometry.dispose();
+					child.material.dispose();
+
+				}
+
+				lastWalkMarkerCount = - 1;
+
+			}
+
+			function clearWalkNavigation() {
+
+				walkTarget = null;
+				walkPath = [];
+				if ( walkTargetRing ) walkTargetRing.visible = false;
+				if ( walkPathLine ) {
+
+					walkPathLine.visible = false;
+					walkPathLine.geometry.dispose();
+					walkPathLine.geometry = new THREE.BufferGeometry();
+
+				}
+				clearWalkPathMarkers();
+
+			}
+
+			function updateWalkPathVisual() {
+
+				if ( ! walkPathLine ) return;
+
+				if ( walkPath.length === 0 ) {
+
+					walkPathLine.visible = false;
+					clearWalkPathMarkers();
+					return;
+
+				}
+
+				const lineYOffset = 1.3;
+				const pts = [
+					new THREE.Vector3( avatarRoot.position.x, avatarRoot.position.y + lineYOffset, avatarRoot.position.z ),
+				];
+				for ( let i = 0; i < walkPath.length; i ++ ) {
+
+					pts.push( new THREE.Vector3( walkPath[ i ].x, walkPath[ i ].y + lineYOffset, walkPath[ i ].z ) );
+
+				}
+
+				walkPathLine.geometry.dispose();
+				walkPathLine.geometry = new THREE.BufferGeometry().setFromPoints( pts );
+				walkPathLine.visible = true;
+
+				const intermediateCount = Math.max( 0, walkPath.length - 1 );
+				if ( walkPathMarkersGroup && lastWalkMarkerCount !== intermediateCount ) {
+
+					clearWalkPathMarkers();
+					for ( let i = 0; i < intermediateCount; i ++ ) {
+
+						const dotGeo = new THREE.SphereGeometry( 1.8, 12, 12 );
+						const dotMat = new THREE.MeshBasicMaterial( { color: 0x00ffcc } );
+						const dot = new THREE.Mesh( dotGeo, dotMat );
+						dot.position.set( walkPath[ i ].x, walkPath[ i ].y + lineYOffset, walkPath[ i ].z );
+						dot.renderOrder = 3;
+						walkPathMarkersGroup.add( dot );
+
+					}
+					lastWalkMarkerCount = intermediateCount;
+
+				}
 
 			}
 
@@ -1326,6 +1438,8 @@
 						pendingMarkersGroup,
 						pendingOutline,
 						walkTargetRing,
+						walkPathLine,
+						walkPathMarkersGroup,
 						mirrorOutline,
 						pendingMirrorMarkersGroup,
 						pendingMirrorOutline,
@@ -1579,7 +1693,7 @@
 
 				} else if ( interactionMode === 'walk' ) {
 
-					if ( floorPolygonPoints.length < 3 ) return;
+					if ( floorPolygonPoints.length < 3 || ! floorNavMesh ) return;
 
 					const wasVisible = floorMesh.visible;
 					floorMesh.visible = true;
@@ -1588,10 +1702,31 @@
 
 					if ( hits.length > 0 ) {
 
-						walkTarget = hits[ 0 ].point.clone();
-						walkTargetRing.position.copy( walkTarget );
-						walkTargetRing.position.y += 1.5;
-						walkTargetRing.visible = true;
+						const hit = hits[ 0 ];
+						const path = findNavPath(
+							floorNavMesh,
+							avatarRoot.position,
+							hit.point,
+							{
+								goalFaceIndex: typeof hit.faceIndex === 'number' ? hit.faceIndex : - 1,
+								cornerInset: 2.0,
+							}
+						);
+
+						if ( path && path.length > 0 ) {
+
+							walkPath = path.map( ( p ) => new THREE.Vector3( p.x, p.y, p.z ) );
+							walkTarget = walkPath[ walkPath.length - 1 ].clone();
+							walkTargetRing.position.copy( walkTarget );
+							walkTargetRing.position.y += 1.5;
+							walkTargetRing.visible = true;
+							updateWalkPathVisual();
+
+						} else {
+
+							clearWalkNavigation();
+
+						}
 
 					}
 
@@ -2181,8 +2316,7 @@
 				if ( inputMagnitude > JOYSTICK_DEADZONE ) {
 
 					speedScale = inputMagnitude;
-					walkTarget = null;
-					walkTargetRing.visible = false;
+					clearWalkNavigation();
 
 					camera.getWorldDirection( cameraForward );
 					cameraForward.y = 0;
@@ -2270,27 +2404,121 @@
 
 					}
 
-				} else if ( walkTarget ) {
+				} else if ( walkPath.length > 0 ) {
 
 					hasMovementReference = false;
 					pendingAngleHoldTime = 0;
 
-					const dx = walkTarget.x - avatarRoot.position.x;
-					const dz = walkTarget.z - avatarRoot.position.z;
-					const distXZ = Math.hypot( dx, dz );
+					let remainingStep = walkSpeed * delta;
+					let curX = avatarRoot.position.x;
+					let curY = avatarRoot.position.y;
+					let curZ = avatarRoot.position.z;
+					let lastMoveDx = 0;
+					let lastMoveDz = 0;
+					let moved = false;
 
-					if ( distXZ <= Math.max( 2, walkSpeed * delta ) ) {
+					while ( walkPath.length > 0 && remainingStep > 1e-5 ) {
 
-						const hit = findFloorHitAtXZ( walkTarget.x, walkTarget.z );
-						if ( hit ) avatarRoot.position.copy( hit.point );
-						walkTarget = null;
-						walkTargetRing.visible = false;
-						setAvatarAnimation( 'Idle' );
-						return;
+						const wp = walkPath[ 0 ];
+						const dx = wp.x - curX;
+						const dz = wp.z - curZ;
+						const distXZ = Math.hypot( dx, dz );
+
+						if ( distXZ <= remainingStep ) {
+
+							const wpHit = findFloorHitAtXZ( wp.x, wp.z );
+							if ( wpHit ) {
+
+								curX = wpHit.point.x;
+								curY = wpHit.point.y;
+								curZ = wpHit.point.z;
+
+							} else {
+
+								curX = wp.x;
+								curY = wp.y;
+								curZ = wp.z;
+
+							}
+
+							if ( distXZ > 1e-4 ) {
+
+								lastMoveDx = dx;
+								lastMoveDz = dz;
+								moved = true;
+
+							}
+
+							remainingStep -= distXZ;
+							walkPath.shift();
+
+						} else {
+
+							const dirX = dx / distXZ;
+							const dirZ = dz / distXZ;
+							let candX = curX + dirX * remainingStep;
+							let candZ = curZ + dirZ * remainingStep;
+
+							let hit = findFloorHitAtXZ( candX, candZ );
+							if ( ! hit && floorNavMesh ) {
+
+								const nearest = findNearestPointOnNavMesh( floorNavMesh, candX, candZ );
+								if ( nearest && nearest.distSq <= 1.0 ) {
+
+									hit = { point: new THREE.Vector3( nearest.x, floorNavMesh.floorY, nearest.z ) };
+
+								}
+
+							}
+
+							if ( hit ) {
+
+								lastMoveDx = hit.point.x - curX;
+								lastMoveDz = hit.point.z - curZ;
+								curX = hit.point.x;
+								curY = hit.point.y;
+								curZ = hit.point.z;
+								moved = true;
+								remainingStep = 0;
+
+							} else {
+
+								clearWalkNavigation();
+								setAvatarAnimation( 'Idle' );
+								return;
+
+							}
+
+						}
 
 					}
 
-					moveVector.set( dx / distXZ, 0, dz / distXZ );
+					avatarRoot.position.set( curX, curY, curZ );
+
+					if ( moved && ( lastMoveDx * lastMoveDx + lastMoveDz * lastMoveDz > 1e-6 ) ) {
+
+						const targetYaw = Math.atan2( lastMoveDx, lastMoveDz );
+						let diff = targetYaw - avatarRoot.rotation.y;
+						while ( diff > Math.PI ) diff -= Math.PI * 2;
+						while ( diff < - Math.PI ) diff += Math.PI * 2;
+						avatarRoot.rotation.y += diff * Math.min( 1, delta * 12 );
+
+					}
+
+					if ( walkPath.length === 0 ) {
+
+						clearWalkNavigation();
+						setAvatarAnimation( 'Idle' );
+						followAvatarWithCamera( delta );
+
+					} else {
+
+						updateWalkPathVisual();
+						setAvatarAnimation( 'Walk' );
+						followAvatarWithCamera( delta );
+
+					}
+					return;
 
 				} else {
 
@@ -2307,53 +2535,20 @@
 				const nextX = curX + moveVector.x * step;
 				const nextZ = curZ + moveVector.z * step;
 
-				// Só move se o ponto continuar em cima da geometria demarcada (com deslize na borda e ponte para emendas)
+				// Só move se o ponto continuar em cima da geometria demarcada (com deslize na borda)
 				let hit = findFloorHitAtXZ( nextX, nextZ );
-				let bridgedPoint = null;
 
-				if ( ! hit ) {
+				if ( ! hit && floorNavMesh ) {
 
-					// Se houver uma pequena fresta entre dois retângulos adjacentes, tenta cruzar
-					for ( const probe of [ 6, 12, 18 ] ) {
-
-						const probeHit = findFloorHitAtXZ( curX + moveVector.x * probe, curZ + moveVector.z * probe );
-						if ( probeHit ) {
-
-							const t = step / probe;
-							bridgedPoint = new THREE.Vector3(
-								nextX,
-								THREE.MathUtils.lerp( avatarRoot.position.y, probeHit.point.y, t ),
-								nextZ
-							);
-							break;
-
-						}
-
-					}
+					const slid = findEdgeSlideTarget( floorNavMesh, curX, curZ, nextX - curX, nextZ - curZ );
+					if ( slid ) hit = findFloorHitAtXZ( slid.x, slid.z );
 
 				}
 
-				// Se estiver indo por clique (Andar no Chão) até outro retângulo separado, permite cruzar o vão até o destino válido
-				if ( ! hit && ! bridgedPoint && walkTarget ) {
+				if ( ! hit ) hit = findFloorHitAtXZ( nextX, curZ );
+				if ( ! hit ) hit = findFloorHitAtXZ( curX, nextZ );
 
-					const remainingDist = Math.hypot( walkTarget.x - curX, walkTarget.z - curZ );
-					if ( remainingDist > 1e-4 ) {
-
-						const t = Math.min( 1, step / remainingDist );
-						bridgedPoint = new THREE.Vector3(
-							nextX,
-							THREE.MathUtils.lerp( avatarRoot.position.y, walkTarget.y, t ),
-							nextZ
-						);
-
-					}
-
-				}
-
-				if ( ! hit && ! bridgedPoint ) hit = findFloorHitAtXZ( nextX, curZ );
-				if ( ! hit && ! bridgedPoint ) hit = findFloorHitAtXZ( curX, nextZ );
-
-				const nextPoint = hit ? hit.point : bridgedPoint;
+				const nextPoint = hit ? hit.point : null;
 
 				if ( nextPoint ) {
 
@@ -2376,8 +2571,6 @@
 
 				} else {
 
-					walkTarget = null;
-					walkTargetRing.visible = false;
 					setAvatarAnimation( 'Idle' );
 
 				}
