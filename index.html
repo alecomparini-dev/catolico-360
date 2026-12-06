@@ -90,6 +90,14 @@
 				</div>
 
 				<div class="control-row">
+					<label for="avatar-perspective-slider">
+						<span>Compensação de distância (%)</span>
+						<strong id="avatar-perspective-value">50%</strong>
+					</label>
+					<input id="avatar-perspective-slider" type="range" min="0" max="100" step="5" value="50">
+				</div>
+
+				<div class="control-row">
 					<label for="avatar-speed-slider">
 						<span>Velocidade de caminhada</span>
 						<strong id="avatar-speed-value">120</strong>
@@ -210,6 +218,7 @@
 			let avatarNaturalHeight = 1;
 			let avatarNaturalMinY = 0;
 			let avatarHeight = 90;
+			let avatarPerspectiveCompPct = 50;
 			let walkSpeed = 120;
 			let cameraFollowHeightPct = 85;
 			let avatarMixer = null;
@@ -600,15 +609,23 @@
 
 			}
 
+			function getAvatarEffectiveHeight() {
+
+				const dist = avatarRoot.position.distanceTo( camera.position );
+				const refDist = 250;
+				const k = avatarPerspectiveCompPct / 100;
+				const excessRatio = dist > 0.001 ? Math.max( 0, dist / refDist - 1 ) : 0;
+				const distFactor = 1 + k * excessRatio;
+				return avatarHeight * distFactor;
+
+			}
+
 			function applyAvatarHeight( targetHeight ) {
 
 				avatarHeight = targetHeight;
 				if ( ! avatarModel ) return;
 
-				const baseScale = targetHeight / avatarNaturalHeight;
-				const dist = avatarRoot.position.distanceTo( camera.position );
-				const refDist = 250;
-				const scale = dist > 0.001 ? baseScale * ( dist / refDist ) : baseScale;
+				const scale = getAvatarEffectiveHeight() / avatarNaturalHeight;
 				avatarModel.scale.setScalar( scale );
 				avatarModel.position.y = - avatarNaturalMinY * scale;
 
@@ -1033,6 +1050,8 @@
 					fovValue: document.getElementById( 'fov-value' ),
 					avatarHeightSlider: document.getElementById( 'avatar-height-slider' ),
 					avatarHeightValue: document.getElementById( 'avatar-height-value' ),
+					avatarPerspectiveSlider: document.getElementById( 'avatar-perspective-slider' ),
+					avatarPerspectiveValue: document.getElementById( 'avatar-perspective-value' ),
 					avatarSpeedSlider: document.getElementById( 'avatar-speed-slider' ),
 					avatarSpeedValue: document.getElementById( 'avatar-speed-value' ),
 					cameraFollowHeightSlider: document.getElementById( 'camera-follow-height-slider' ),
@@ -1195,6 +1214,14 @@
 					const val = parseFloat( e.target.value );
 					applyAvatarHeight( val );
 					ui.avatarHeightValue.textContent = String( val );
+
+				} );
+
+				ui.avatarPerspectiveSlider.addEventListener( 'input', ( e ) => {
+
+					avatarPerspectiveCompPct = parseFloat( e.target.value );
+					ui.avatarPerspectiveValue.textContent = `${ avatarPerspectiveCompPct }%`;
+					applyAvatarHeight( avatarHeight );
 
 				} );
 
@@ -1695,11 +1722,10 @@
 
 			function followAvatarWithCamera( delta ) {
 
-				const dist = avatarRoot.position.distanceTo( camera.position );
-				const scaledHeight = dist > 0.001 ? avatarHeight * ( dist / 250 ) : avatarHeight;
+				const effectiveHeight = getAvatarEffectiveHeight();
 				const targetPos = new THREE.Vector3(
 					avatarRoot.position.x,
-					avatarRoot.position.y + scaledHeight * ( cameraFollowHeightPct / 100 ),
+					avatarRoot.position.y + effectiveHeight * ( cameraFollowHeightPct / 100 ),
 					avatarRoot.position.z
 				);
 				const radius = Math.max( 0.001, camera.position.distanceTo( controls.target ) );
