@@ -1,0 +1,13 @@
+{
+  "name": "catolico-360",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Servidor Node + Express para acessar o Católico 360 na rede local (Wi-Fi)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}
