@@ -22,6 +22,7 @@
 			<div class="button-row">
 				<button id="mode-mark-btn" class="panel-btn is-active" type="button">Marcar Chão</button>
 				<button id="mode-walk-btn" class="panel-btn" type="button">Andar no Chão</button>
+				<button id="mode-mirror-btn" class="panel-btn" type="button">Espelho</button>
 			</div>
 
 			<div class="button-row">
@@ -146,6 +147,58 @@
 			</div>
 
 			<div class="panel-section">
+				<h2 class="section-title">Espelho (Reflexo 3D)</h2>
+				<p id="mirror-status" class="panel-hint">Selecione "Espelho", clique os 4 cantos na foto e gere o plano refletor.</p>
+
+				<div class="button-row">
+					<button id="undo-mirror-btn" class="panel-btn" type="button">Desfazer Ponto</button>
+					<button id="generate-mirror-btn" class="panel-btn panel-btn-primary" type="button" disabled>Gerar Espelho</button>
+				</div>
+
+				<div class="button-row">
+					<button id="clear-mirror-btn" class="panel-btn panel-btn-warn" type="button">Limpar Espelho</button>
+				</div>
+
+				<div class="control-row checkbox-row" style="margin-top:8px;">
+					<label for="toggle-mirror">
+						<input id="toggle-mirror" type="checkbox" checked>
+						<span>Mostrar espelho</span>
+					</label>
+				</div>
+
+				<div class="control-row checkbox-row">
+					<label for="toggle-mirror-outline">
+						<input id="toggle-mirror-outline" type="checkbox" checked>
+						<span>Mostrar moldura guia</span>
+					</label>
+				</div>
+
+				<div class="control-row">
+					<label for="mirror-distance-slider">
+						<span>Distância do espelho</span>
+						<strong id="mirror-distance-value">280</strong>
+					</label>
+					<input id="mirror-distance-slider" type="range" min="60" max="480" step="5" value="280">
+				</div>
+
+				<div class="control-row">
+					<label for="mirror-yaw-slider">
+						<span>Ângulo da parede (°)</span>
+						<strong id="mirror-yaw-value">0°</strong>
+					</label>
+					<input id="mirror-yaw-slider" type="range" min="-70" max="70" step="1" value="0">
+				</div>
+
+				<div class="control-row">
+					<label for="mirror-opacity-slider">
+						<span>Intensidade do reflexo (%)</span>
+						<strong id="mirror-opacity-value">85%</strong>
+					</label>
+					<input id="mirror-opacity-slider" type="range" min="10" max="100" step="5" value="85">
+				</div>
+			</div>
+
+			<div class="panel-section">
 				<h2 class="section-title">Pontos (Vector3)</h2>
 				<p class="panel-hint">Copie os pontos abaixo e me envie, ou cole aqui e clique em Plotar.</p>
 				<textarea id="points-output" class="points-textarea" spellcheck="false" placeholder="Clique nos pontos do chão e clique em Gerar Chão (ou Enter)..."></textarea>
@@ -233,8 +286,20 @@
 			let walkTarget = null;
 			let walkTargetRing = null;
 
+			// Estado do espelho (plano refletor 3D transparente sobre a foto 360°)
+			let pendingMirrorDirs = [];
+			let mirrorDirs = [];
+			let pendingMirrorMarkersGroup;
+			let pendingMirrorOutline = null;
+			let mirrorMesh = null;
+			let mirrorOutline = null;
+			let mirrorDistance = 280;
+			let mirrorYawDeg = 0;
+			let mirrorOpacity = 0.85;
+			const MIRROR_MARKER_RADIUS = SPHERE_RADIUS * 0.985;
+
 			// Controles e modos
-			let interactionMode = 'mark'; // 'mark' | 'walk'
+			let interactionMode = 'mark'; // 'mark' | 'walk' | 'mirror'
 			const pressedKeys = new Set();
 			const joystickInput = { x: 0, y: 0, active: false, pointerId: null };
 			const JOYSTICK_DEADZONE = 0.08;
@@ -289,6 +354,7 @@
 				setupLights();
 				createPanoramaSphere();
 				createFloorObjects();
+				createMirrorObjects();
 				createAvatarObjects();
 				setupUi();
 				setupEvents();
@@ -961,8 +1027,489 @@
 
 				}
 
+				if ( ui.generateMirrorBtn ) {
+
+					ui.generateMirrorBtn.disabled = pendingMirrorDirs.length < 3;
+
+				}
+
 				ui.modeMarkBtn.classList.toggle( 'is-active', interactionMode === 'mark' );
 				ui.modeWalkBtn.classList.toggle( 'is-active', interactionMode === 'walk' );
+				if ( ui.modeMirrorBtn ) {
+
+					ui.modeMirrorBtn.classList.toggle( 'is-active', interactionMode === 'mirror' );
+
+				}
+
+				if ( ui.mirrorStatus ) {
+
+					if ( mirrorDirs.length >= 3 ) {
+
+						ui.mirrorStatus.textContent = `Espelho ativo (${ mirrorDirs.length } cantos) | Distância ${ mirrorDistance }, Ângulo ${ mirrorYawDeg }°.`;
+
+					} else if ( pendingMirrorDirs.length > 0 ) {
+
+						ui.mirrorStatus.textContent = `Cantos do espelho marcados: ${ pendingMirrorDirs.length } (mín. 3, ideal 4).`;
+
+					} else {
+
+						ui.mirrorStatus.textContent = 'Selecione "Espelho", clique os 4 cantos na foto e gere o plano refletor.';
+
+					}
+
+				}
+
+			}
+
+			function createMirrorObjects() {
+
+				pendingMirrorMarkersGroup = new THREE.Group();
+				scene.add( pendingMirrorMarkersGroup );
+
+			}
+
+			function addPendingMirrorMarker( dir ) {
+
+				const markerGeo = new THREE.SphereGeometry( 3.2, 16, 16 );
+				const markerMat = new THREE.MeshBasicMaterial( { color: 0x00e5ff } );
+				const marker = new THREE.Mesh( markerGeo, markerMat );
+				marker.position.copy( dir ).multiplyScalar( MIRROR_MARKER_RADIUS );
+				marker.renderOrder = 4;
+				pendingMirrorMarkersGroup.add( marker );
+
+			}
+
+			function updatePendingMirrorOutline() {
+
+				if ( pendingMirrorOutline ) {
+
+					scene.remove( pendingMirrorOutline );
+					pendingMirrorOutline.geometry.dispose();
+					pendingMirrorOutline.material.dispose();
+					pendingMirrorOutline = null;
+
+				}
+
+				if ( pendingMirrorDirs.length < 2 ) return;
+
+				const pts = pendingMirrorDirs.map( ( d ) => d.clone().multiplyScalar( MIRROR_MARKER_RADIUS ) );
+				const linePoints = pts.length >= 3 ? [ ...pts, pts[ 0 ] ] : pts;
+
+				const lineGeo = new THREE.BufferGeometry().setFromPoints( linePoints );
+				const lineMat = new THREE.LineBasicMaterial( { color: 0x00e5ff } );
+				pendingMirrorOutline = new THREE.Line( lineGeo, lineMat );
+				pendingMirrorOutline.renderOrder = 4;
+				scene.add( pendingMirrorOutline );
+
+			}
+
+			function clearPendingMirrorVisuals() {
+
+				while ( pendingMirrorMarkersGroup.children.length > 0 ) {
+
+					const child = pendingMirrorMarkersGroup.children.pop();
+					child.geometry.dispose();
+					child.material.dispose();
+
+				}
+
+				if ( pendingMirrorOutline ) {
+
+					scene.remove( pendingMirrorOutline );
+					pendingMirrorOutline.geometry.dispose();
+					pendingMirrorOutline.material.dispose();
+					pendingMirrorOutline = null;
+
+				}
+
+			}
+
+			function disposeMirrorMesh() {
+
+				if ( mirrorOutline ) {
+
+					scene.remove( mirrorOutline );
+					mirrorOutline.geometry.dispose();
+					mirrorOutline.material.dispose();
+					mirrorOutline = null;
+
+				}
+
+				if ( mirrorMesh ) {
+
+					scene.remove( mirrorMesh );
+					if ( mirrorMesh.geometry ) mirrorMesh.geometry.dispose();
+					if ( mirrorMesh.dispose ) mirrorMesh.dispose();
+					mirrorMesh = null;
+
+				}
+
+			}
+
+			function createMirrorReflectorMesh( geometry ) {
+
+				const mesh = new THREE.Mesh( geometry );
+				mesh.renderOrder = 2;
+
+				const reflectionCameras = new WeakMap();
+				const reflectorPlane = new THREE.Plane();
+				const normal = new THREE.Vector3();
+				const reflectorWorldPosition = new THREE.Vector3();
+				const cameraWorldPosition = new THREE.Vector3();
+				const rotationMatrix = new THREE.Matrix4();
+				const lookAtPosition = new THREE.Vector3( 0, 0, - 1 );
+				const clipPlane = new THREE.Vector4();
+				const view = new THREE.Vector3();
+				const target = new THREE.Vector3();
+				const q = new THREE.Vector4();
+				const textureMatrix = new THREE.Matrix4();
+				const prevClearColor = new THREE.Color();
+
+				const rtWidth = Math.min( 2048, Math.max( 256, Math.floor( window.innerWidth * renderer.getPixelRatio() ) ) );
+				const rtHeight = Math.min( 2048, Math.max( 256, Math.floor( window.innerHeight * renderer.getPixelRatio() ) ) );
+
+				const renderTarget = new THREE.WebGLRenderTarget( rtWidth, rtHeight, {
+					samples: 4,
+					type: THREE.HalfFloatType,
+				} );
+
+				const material = new THREE.ShaderMaterial( {
+					uniforms: {
+						tDiffuse: { value: renderTarget.texture },
+						textureMatrix: { value: textureMatrix },
+						opacity: { value: mirrorOpacity },
+					},
+					vertexShader: /* glsl */`
+						uniform mat4 textureMatrix;
+						varying vec4 vUv;
+
+						#include <common>
+						#include <logdepthbuf_pars_vertex>
+
+						void main() {
+
+							vUv = textureMatrix * vec4( position, 1.0 );
+							gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+
+							#include <logdepthbuf_vertex>
+
+						}
+					`,
+					fragmentShader: /* glsl */`
+						uniform sampler2D tDiffuse;
+						uniform float opacity;
+						varying vec4 vUv;
+
+						#include <logdepthbuf_pars_fragment>
+
+						void main() {
+
+							#include <logdepthbuf_fragment>
+
+							vec4 base = texture2DProj( tDiffuse, vUv );
+							if ( base.a < 0.01 ) discard;
+
+							vec3 unpremul = base.rgb / base.a;
+							gl_FragColor = vec4( unpremul, base.a * opacity );
+
+							#include <tonemapping_fragment>
+							#include <colorspace_fragment>
+
+						}
+					`,
+					transparent: true,
+					depthWrite: false,
+					side: THREE.DoubleSide,
+				} );
+
+				mesh.material = material;
+
+				mesh.getReflectionCamera = function ( cam ) {
+
+					let reflectionCamera = reflectionCameras.get( cam );
+					if ( reflectionCamera === undefined ) {
+
+						reflectionCamera = cam.clone();
+						reflectionCameras.set( cam, reflectionCamera );
+
+					}
+					return reflectionCamera;
+
+				};
+
+				mesh.resizeRenderTarget = function () {
+
+					const w = Math.min( 2048, Math.max( 256, Math.floor( window.innerWidth * renderer.getPixelRatio() ) ) );
+					const h = Math.min( 2048, Math.max( 256, Math.floor( window.innerHeight * renderer.getPixelRatio() ) ) );
+					renderTarget.setSize( w, h );
+
+				};
+
+				mesh.dispose = function () {
+
+					renderTarget.dispose();
+					material.dispose();
+
+				};
+
+				mesh.onBeforeRender = function ( curRenderer, curScene, curCamera ) {
+
+					const reflectionCamera = this.getReflectionCamera( curCamera );
+
+					reflectorWorldPosition.setFromMatrixPosition( mesh.matrixWorld );
+					cameraWorldPosition.setFromMatrixPosition( curCamera.matrixWorld );
+
+					rotationMatrix.extractRotation( mesh.matrixWorld );
+					normal.set( 0, 0, 1 );
+					normal.applyMatrix4( rotationMatrix );
+
+					view.subVectors( reflectorWorldPosition, cameraWorldPosition );
+					if ( view.dot( normal ) > 0 ) return;
+
+					view.reflect( normal ).negate();
+					view.add( reflectorWorldPosition );
+
+					rotationMatrix.extractRotation( curCamera.matrixWorld );
+					lookAtPosition.set( 0, 0, - 1 );
+					lookAtPosition.applyMatrix4( rotationMatrix );
+					lookAtPosition.add( cameraWorldPosition );
+
+					target.subVectors( reflectorWorldPosition, lookAtPosition );
+					target.reflect( normal ).negate();
+					target.add( reflectorWorldPosition );
+
+					reflectionCamera.position.copy( view );
+					reflectionCamera.up.set( 0, 1, 0 );
+					reflectionCamera.up.applyMatrix4( rotationMatrix );
+					reflectionCamera.up.reflect( normal );
+					reflectionCamera.lookAt( target );
+					reflectionCamera.far = curCamera.far;
+
+					reflectionCamera.updateMatrixWorld();
+					reflectionCamera.projectionMatrix.copy( curCamera.projectionMatrix );
+
+					reflectionCamera.projectionMatrix.elements[ 8 ] *= - 1;
+					reflectionCamera.projectionMatrix.elements[ 12 ] *= - 1;
+
+					textureMatrix.set(
+						0.5, 0.0, 0.0, 0.5,
+						0.0, 0.5, 0.0, 0.5,
+						0.0, 0.0, 0.5, 0.5,
+						0.0, 0.0, 0.0, 1.0
+					);
+					textureMatrix.multiply( reflectionCamera.projectionMatrix );
+					textureMatrix.multiply( reflectionCamera.matrixWorldInverse );
+					textureMatrix.multiply( mesh.matrixWorld );
+
+					reflectorPlane.setFromNormalAndCoplanarPoint( normal, reflectorWorldPosition );
+					reflectorPlane.applyMatrix4( reflectionCamera.matrixWorldInverse );
+					clipPlane.set( reflectorPlane.normal.x, reflectorPlane.normal.y, reflectorPlane.normal.z, reflectorPlane.constant );
+
+					const projectionMatrix = reflectionCamera.projectionMatrix;
+					q.x = ( Math.sign( clipPlane.x ) + projectionMatrix.elements[ 8 ] ) / projectionMatrix.elements[ 0 ];
+					q.y = ( Math.sign( clipPlane.y ) + projectionMatrix.elements[ 9 ] ) / projectionMatrix.elements[ 5 ];
+					q.z = - 1.0;
+					q.w = ( 1.0 + projectionMatrix.elements[ 10 ] ) / projectionMatrix.elements[ 14 ];
+
+					clipPlane.multiplyScalar( 2.0 / clipPlane.dot( q ) );
+					projectionMatrix.elements[ 2 ] = clipPlane.x;
+					projectionMatrix.elements[ 6 ] = clipPlane.y;
+					projectionMatrix.elements[ 10 ] = clipPlane.z + 1.0 - 0.003;
+					projectionMatrix.elements[ 14 ] = clipPlane.w;
+
+					// Oculta a esfera 360° e os guias para refletir apenas o avatar e objetos 3D
+					const hiddenObjects = [
+						sphereMesh,
+						floorMesh,
+						floorShadowMesh,
+						floorWireframe,
+						pendingMarkersGroup,
+						pendingOutline,
+						walkTargetRing,
+						mirrorOutline,
+						pendingMirrorMarkersGroup,
+						pendingMirrorOutline,
+					].filter( Boolean );
+
+					const prevVisibility = hiddenObjects.map( ( obj ) => obj.visible );
+					for ( let i = 0; i < hiddenObjects.length; i ++ ) {
+
+						hiddenObjects[ i ].visible = false;
+
+					}
+					mesh.visible = false;
+
+					const currentRenderTarget = curRenderer.getRenderTarget();
+					const currentXrEnabled = curRenderer.xr.enabled;
+					const currentShadowAutoUpdate = curRenderer.shadowMap.autoUpdate;
+
+					curRenderer.getClearColor( prevClearColor );
+					const prevClearAlpha = curRenderer.getClearAlpha();
+
+					curRenderer.xr.enabled = false;
+					curRenderer.shadowMap.autoUpdate = false;
+					curRenderer.setClearColor( 0x000000, 0 );
+					curRenderer.setRenderTarget( renderTarget );
+					curRenderer.state.buffers.depth.setMask( true );
+					curRenderer.clear();
+					curRenderer.render( curScene, reflectionCamera );
+
+					curRenderer.setClearColor( prevClearColor, prevClearAlpha );
+					curRenderer.xr.enabled = currentXrEnabled;
+					curRenderer.shadowMap.autoUpdate = currentShadowAutoUpdate;
+					curRenderer.setRenderTarget( currentRenderTarget );
+
+					const viewport = curCamera.viewport;
+					if ( viewport !== undefined ) {
+
+						curRenderer.state.viewport( viewport );
+
+					}
+
+					for ( let i = 0; i < hiddenObjects.length; i ++ ) {
+
+						hiddenObjects[ i ].visible = prevVisibility[ i ];
+
+					}
+					mesh.visible = true;
+
+				};
+
+				return mesh;
+
+			}
+
+			function estimateMirrorDistance( centerDir ) {
+
+				const horizDir = new THREE.Vector3( centerDir.x, 0, centerDir.z );
+				if ( horizDir.lengthSq() < 1e-6 ) return 280;
+				horizDir.normalize();
+
+				if ( floorPolygonPoints.length >= 3 ) {
+
+					let maxProj = 0;
+					for ( const p of floorPolygonPoints ) {
+
+						const proj = p.x * horizDir.x + p.z * horizDir.z;
+						if ( proj > maxProj ) maxProj = proj;
+
+					}
+
+					if ( maxProj > 40 ) {
+
+						return Math.round( THREE.MathUtils.clamp( maxProj + 15, 80, 460 ) / 5 ) * 5;
+
+					}
+
+				}
+
+				return 280;
+
+			}
+
+			function generateMirrorFromPending() {
+
+				if ( pendingMirrorDirs.length < 3 ) return;
+
+				mirrorDirs = pendingMirrorDirs.map( ( d ) => d.clone() );
+				pendingMirrorDirs = [];
+				clearPendingMirrorVisuals();
+
+				const centerDir = new THREE.Vector3();
+				for ( const d of mirrorDirs ) centerDir.add( d );
+				if ( centerDir.lengthSq() < 1e-6 ) centerDir.set( 0, 0, - 1 );
+				centerDir.normalize();
+
+				mirrorDistance = estimateMirrorDistance( centerDir );
+				if ( ui && ui.mirrorDistanceSlider ) {
+
+					ui.mirrorDistanceSlider.value = String( mirrorDistance );
+					ui.mirrorDistanceValue.textContent = String( mirrorDistance );
+
+				}
+
+				rebuildMirrorGeometry();
+
+				if ( interactionMode === 'mirror' && floorPolygonPoints.length >= 3 ) {
+
+					interactionMode = 'walk';
+
+				}
+
+				updateUiStatus();
+
+			}
+
+			function rebuildMirrorGeometry() {
+
+				disposeMirrorMesh();
+
+				if ( mirrorDirs.length < 3 ) {
+
+					updateUiStatus();
+					return;
+
+				}
+
+				const centerDir = new THREE.Vector3();
+				for ( const d of mirrorDirs ) centerDir.add( d );
+				if ( centerDir.lengthSq() < 1e-6 ) centerDir.set( 0, 0, - 1 );
+				centerDir.normalize();
+
+				const horizDir = new THREE.Vector3( centerDir.x, 0, centerDir.z );
+				if ( horizDir.lengthSq() < 1e-6 ) horizDir.set( 0, 0, - 1 );
+				horizDir.normalize();
+
+				const planeNormal = horizDir.clone().negate();
+				planeNormal.applyAxisAngle( new THREE.Vector3( 0, 1, 0 ), THREE.MathUtils.degToRad( mirrorYawDeg ) );
+				planeNormal.normalize();
+
+				const planePoint = centerDir.clone().multiplyScalar( mirrorDistance );
+				const planeConstant = planePoint.dot( planeNormal );
+
+				const worldPoints = [];
+				for ( const u of mirrorDirs ) {
+
+					let denom = u.dot( planeNormal );
+					if ( denom > - 0.05 ) denom = - 0.05;
+					const t = planeConstant / denom;
+					worldPoints.push( u.clone().multiplyScalar( Math.max( 10, t ) ) );
+
+				}
+
+				const zAxis = planeNormal.clone().normalize();
+				const xAxis = new THREE.Vector3().crossVectors( new THREE.Vector3( 0, 1, 0 ), zAxis ).normalize();
+				const yAxis = new THREE.Vector3().crossVectors( zAxis, xAxis ).normalize();
+				const basisMatrix = new THREE.Matrix4().makeBasis( xAxis, yAxis, zAxis );
+
+				const shape = new THREE.Shape();
+				for ( let i = 0; i < worldPoints.length; i ++ ) {
+
+					const rel = worldPoints[ i ].clone().sub( planePoint );
+					const lx = rel.dot( xAxis );
+					const ly = rel.dot( yAxis );
+					if ( i === 0 ) shape.moveTo( lx, ly );
+					else shape.lineTo( lx, ly );
+
+				}
+				shape.closePath();
+
+				const mirrorGeo = new THREE.ShapeGeometry( shape );
+				mirrorMesh = createMirrorReflectorMesh( mirrorGeo );
+				mirrorMesh.position.copy( planePoint );
+				mirrorMesh.quaternion.setFromRotationMatrix( basisMatrix );
+				mirrorMesh.visible = ui && ui.toggleMirror ? ui.toggleMirror.checked : true;
+				scene.add( mirrorMesh );
+
+				const outlinePts = [ ...worldPoints, worldPoints[ 0 ] ];
+				const outlineGeo = new THREE.BufferGeometry().setFromPoints( outlinePts );
+				const outlineMat = new THREE.LineBasicMaterial( { color: 0x00e5ff } );
+				mirrorOutline = new THREE.Line( outlineGeo, outlineMat );
+				mirrorOutline.visible = ui && ui.toggleMirrorOutline ? ui.toggleMirrorOutline.checked : true;
+				mirrorOutline.renderOrder = 3;
+				scene.add( mirrorOutline );
+
+				updateUiStatus();
 
 			}
 
@@ -1005,6 +1552,31 @@
 					updatePendingOutline();
 					updateUiStatus();
 
+				} else if ( interactionMode === 'mirror' ) {
+
+					const hits = raycaster.intersectObject( sphereMesh, false );
+					if ( hits.length === 0 ) return;
+
+					const dir = hits[ 0 ].point.clone().normalize();
+
+					if ( pendingMirrorDirs.length >= 3 ) {
+
+						const firstPt = pendingMirrorDirs[ 0 ].clone().multiplyScalar( MIRROR_MARKER_RADIUS );
+						const curPt = dir.clone().multiplyScalar( MIRROR_MARKER_RADIUS );
+						if ( curPt.distanceTo( firstPt ) <= FIRST_POINT_CLOSE_THRESHOLD ) {
+
+							generateMirrorFromPending();
+							return;
+
+						}
+
+					}
+
+					pendingMirrorDirs.push( dir );
+					addPendingMirrorMarker( dir );
+					updatePendingMirrorOutline();
+					updateUiStatus();
+
 				} else if ( interactionMode === 'walk' ) {
 
 					if ( floorPolygonPoints.length < 3 ) return;
@@ -1040,9 +1612,22 @@
 					markingStatus: document.getElementById( 'marking-status' ),
 					modeMarkBtn: document.getElementById( 'mode-mark-btn' ),
 					modeWalkBtn: document.getElementById( 'mode-walk-btn' ),
+					modeMirrorBtn: document.getElementById( 'mode-mirror-btn' ),
 					undoPointBtn: document.getElementById( 'undo-point-btn' ),
 					generateFloorBtn: document.getElementById( 'generate-floor-btn' ),
 					clearFloorBtn: document.getElementById( 'clear-floor-btn' ),
+					mirrorStatus: document.getElementById( 'mirror-status' ),
+					undoMirrorBtn: document.getElementById( 'undo-mirror-btn' ),
+					generateMirrorBtn: document.getElementById( 'generate-mirror-btn' ),
+					clearMirrorBtn: document.getElementById( 'clear-mirror-btn' ),
+					toggleMirror: document.getElementById( 'toggle-mirror' ),
+					toggleMirrorOutline: document.getElementById( 'toggle-mirror-outline' ),
+					mirrorDistanceSlider: document.getElementById( 'mirror-distance-slider' ),
+					mirrorDistanceValue: document.getElementById( 'mirror-distance-value' ),
+					mirrorYawSlider: document.getElementById( 'mirror-yaw-slider' ),
+					mirrorYawValue: document.getElementById( 'mirror-yaw-value' ),
+					mirrorOpacitySlider: document.getElementById( 'mirror-opacity-slider' ),
+					mirrorOpacityValue: document.getElementById( 'mirror-opacity-value' ),
 					toggleFill: document.getElementById( 'toggle-floor-fill' ),
 					toggleEdges: document.getElementById( 'toggle-floor-edges' ),
 					toggleAvatar: document.getElementById( 'toggle-avatar' ),
@@ -1094,6 +1679,122 @@
 					updateUiStatus();
 
 				} );
+
+				if ( ui.modeMirrorBtn ) {
+
+					ui.modeMirrorBtn.addEventListener( 'click', () => {
+
+						interactionMode = 'mirror';
+						updateUiStatus();
+
+					} );
+
+				}
+
+				if ( ui.undoMirrorBtn ) {
+
+					ui.undoMirrorBtn.addEventListener( 'click', () => {
+
+						if ( pendingMirrorDirs.length === 0 ) return;
+						pendingMirrorDirs.pop();
+						const lastMarker = pendingMirrorMarkersGroup.children.pop();
+						if ( lastMarker ) {
+
+							lastMarker.geometry.dispose();
+							lastMarker.material.dispose();
+
+						}
+						updatePendingMirrorOutline();
+						updateUiStatus();
+
+					} );
+
+				}
+
+				if ( ui.generateMirrorBtn ) {
+
+					ui.generateMirrorBtn.addEventListener( 'click', () => {
+
+						generateMirrorFromPending();
+
+					} );
+
+				}
+
+				if ( ui.clearMirrorBtn ) {
+
+					ui.clearMirrorBtn.addEventListener( 'click', () => {
+
+						pendingMirrorDirs = [];
+						mirrorDirs = [];
+						clearPendingMirrorVisuals();
+						disposeMirrorMesh();
+						updateUiStatus();
+
+					} );
+
+				}
+
+				if ( ui.toggleMirror ) {
+
+					ui.toggleMirror.addEventListener( 'change', ( e ) => {
+
+						if ( mirrorMesh ) mirrorMesh.visible = e.target.checked;
+
+					} );
+
+				}
+
+				if ( ui.toggleMirrorOutline ) {
+
+					ui.toggleMirrorOutline.addEventListener( 'change', ( e ) => {
+
+						if ( mirrorOutline ) mirrorOutline.visible = e.target.checked;
+
+					} );
+
+				}
+
+				if ( ui.mirrorDistanceSlider ) {
+
+					ui.mirrorDistanceSlider.addEventListener( 'input', ( e ) => {
+
+						mirrorDistance = parseFloat( e.target.value );
+						ui.mirrorDistanceValue.textContent = String( mirrorDistance );
+						if ( mirrorDirs.length >= 3 ) rebuildMirrorGeometry();
+
+					} );
+
+				}
+
+				if ( ui.mirrorYawSlider ) {
+
+					ui.mirrorYawSlider.addEventListener( 'input', ( e ) => {
+
+						mirrorYawDeg = parseFloat( e.target.value );
+						ui.mirrorYawValue.textContent = `${ mirrorYawDeg }°`;
+						if ( mirrorDirs.length >= 3 ) rebuildMirrorGeometry();
+
+					} );
+
+				}
+
+				if ( ui.mirrorOpacitySlider ) {
+
+					ui.mirrorOpacitySlider.addEventListener( 'input', ( e ) => {
+
+						const pct = parseFloat( e.target.value );
+						mirrorOpacity = pct / 100;
+						ui.mirrorOpacityValue.textContent = `${ pct }%`;
+						if ( mirrorMesh && mirrorMesh.material && mirrorMesh.material.uniforms.opacity ) {
+
+							mirrorMesh.material.uniforms.opacity.value = mirrorOpacity;
+
+						}
+
+					} );
+
+				}
 
 				const avatarModelSelect = document.getElementById( 'avatar-model-select' );
 				if ( avatarModelSelect ) {
@@ -1411,6 +2112,14 @@
 
 					}
 
+					if ( event.code === 'Enter' && interactionMode === 'mirror' && pendingMirrorDirs.length >= 3 ) {
+
+						event.preventDefault();
+						generateMirrorFromPending();
+						return;
+
+					}
+
 					pressedKeys.add( event.code );
 
 				} );
@@ -1430,6 +2139,11 @@
 				camera.aspect = window.innerWidth / window.innerHeight;
 				camera.updateProjectionMatrix();
 				renderer.setSize( window.innerWidth, window.innerHeight );
+				if ( mirrorMesh && mirrorMesh.resizeRenderTarget ) {
+
+					mirrorMesh.resizeRenderTarget();
+
+				}
 
 			}
 
