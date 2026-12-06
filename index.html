@@ -232,7 +232,12 @@
 			const clock = new THREE.Clock();
 			const cameraForward = new THREE.Vector3();
 			const cameraRight = new THREE.Vector3();
+			const lockedCameraForward = new THREE.Vector3();
+			const lockedCameraRight = new THREE.Vector3();
 			const moveVector = new THREE.Vector3();
+			let hasMovementReference = false;
+			let lastMovementInputAngle = 0;
+			let isOrbitDragging = false;
 
 			let ui = null;
 
@@ -263,6 +268,9 @@
 				controls.rotateSpeed = - 0.20;
 				controls.enableZoom = false;
 				controls.enablePan = false;
+				controls.minPolarAngle = THREE.MathUtils.degToRad( 45 ); // limita inclinação máxima para baixo (~65°) evitando polo de 90°
+				controls.addEventListener( 'start', () => { isOrbitDragging = true; } );
+				controls.addEventListener( 'end', () => { isOrbitDragging = false; } );
 				controls.update();
 
 				setupLights();
@@ -1431,19 +1439,34 @@
 					walkTarget = null;
 					walkTargetRing.visible = false;
 
-					camera.getWorldDirection( cameraForward );
-					cameraForward.y = 0;
-					if ( cameraForward.lengthSq() < 1e-6 ) cameraForward.set( 0, 0, 1 );
-					cameraForward.normalize();
+					const inputAngle = Math.atan2( rightInput, forwardInput );
+					let angleDiff = Math.abs( inputAngle - lastMovementInputAngle );
+					if ( angleDiff > Math.PI ) angleDiff = Math.PI * 2 - angleDiff;
 
-					cameraRight.crossVectors( cameraForward, new THREE.Vector3( 0, 1, 0 ) ).normalize();
+					if ( ! hasMovementReference || isOrbitDragging || angleDiff > 0.22 ) {
+
+						camera.getWorldDirection( cameraForward );
+						cameraForward.y = 0;
+						if ( cameraForward.lengthSq() < 1e-6 ) cameraForward.set( 0, 0, 1 );
+						cameraForward.normalize();
+
+						cameraRight.crossVectors( cameraForward, new THREE.Vector3( 0, 1, 0 ) ).normalize();
+
+						lockedCameraForward.copy( cameraForward );
+						lockedCameraRight.copy( cameraRight );
+						hasMovementReference = true;
+						lastMovementInputAngle = inputAngle;
+
+					}
 
 					moveVector
-						.addScaledVector( cameraForward, forwardInput )
-						.addScaledVector( cameraRight, rightInput )
+						.addScaledVector( lockedCameraForward, forwardInput )
+						.addScaledVector( lockedCameraRight, rightInput )
 						.normalize();
 
 				} else if ( walkTarget ) {
+
+					hasMovementReference = false;
 
 					const dx = walkTarget.x - avatarRoot.position.x;
 					const dz = walkTarget.z - avatarRoot.position.z;
@@ -1464,6 +1487,7 @@
 
 				} else {
 
+					hasMovementReference = false;
 					setAvatarAnimation( 'Idle' );
 					return;
 
@@ -1552,6 +1576,37 @@
 
 			}
 
+			function clampDirectionPitch( dir, fallbackDir, maxDownY ) {
+
+				if ( dir.y >= - maxDownY ) return;
+
+				dir.y = - maxDownY;
+				const targetHoriz = Math.sqrt( Math.max( 0, 1 - maxDownY * maxDownY ) );
+				let horizLen = Math.hypot( dir.x, dir.z );
+
+				if ( horizLen < 1e-5 ) {
+
+					dir.x = fallbackDir.x;
+					dir.z = fallbackDir.z;
+					horizLen = Math.hypot( dir.x, dir.z );
+
+				}
+
+				if ( horizLen > 1e-5 ) {
+
+					const scale = targetHoriz / horizLen;
+					dir.x *= scale;
+					dir.z *= scale;
+
+				} else {
+
+					dir.x = 0;
+					dir.z = targetHoriz;
+
+				}
+
+			}
+
 			function followAvatarWithCamera( delta ) {
 
 				const dist = avatarRoot.position.distanceTo( camera.position );
@@ -1561,10 +1616,15 @@
 					avatarRoot.position.y + scaledHeight * ( cameraFollowHeightPct / 100 ),
 					avatarRoot.position.z
 				);
-				const desiredDir = targetPos.sub( controls.target ).normalize();
 				const radius = Math.max( 0.001, camera.position.distanceTo( controls.target ) );
 				const currentDir = controls.target.clone().sub( camera.position ).normalize();
+				const desiredDir = targetPos.sub( controls.target ).normalize();
+				const maxDownY = Math.cos( controls.minPolarAngle );
+
+				clampDirectionPitch( desiredDir, currentDir, maxDownY );
 				currentDir.lerp( desiredDir, Math.min( 1, delta * 8 ) ).normalize();
+				clampDirectionPitch( currentDir, desiredDir, maxDownY );
+
 				camera.position.copy( controls.target ).addScaledVector( currentDir, - radius );
 
 			}
