@@ -165,14 +165,29 @@ body {
 	cursor: pointer;
 }
 
-#control-panel .panel-btn:hover {
+#control-panel .panel-btn:hover:not(:disabled) {
 	background: rgba(126, 232, 250, 0.24);
+}
+
+#control-panel .panel-btn:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
 }
 
 #control-panel .panel-btn.is-active {
 	border-color: #ffe600;
 	background: rgba(255, 230, 0, 0.24);
 	color: #fff9c4;
+}
+
+#control-panel .panel-btn-primary {
+	border-color: rgba(76, 217, 100, 0.55);
+	background: rgba(76, 217, 100, 0.2);
+	color: #d9ffe0;
+}
+
+#control-panel .panel-btn-primary:hover:not(:disabled) {
+	background: rgba(76, 217, 100, 0.34);
 }
 
 #control-panel .panel-btn-warn {

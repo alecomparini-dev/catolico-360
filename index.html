@@ -8,7 +8,7 @@
 	</head>
 	<body>
 		<div id="container"></div>
-		<div id="info">Católico 360 — Esfera 360° | Clique 4x para gerar um retângulo de chão</div>
+		<div id="info">Católico 360 — Esfera 360° | Clique vários pontos no chão e gere a geometria única</div>
 
 		<button id="menu-toggle-btn" type="button" aria-expanded="false" aria-controls="control-panel">
 			<span id="menu-toggle-icon" aria-hidden="true">&#9776;</span>
@@ -16,17 +16,17 @@
 		</button>
 
 		<aside id="control-panel" class="is-collapsed" aria-label="Demarcação do chão e controle do avatar">
-			<div id="marking-status" class="panel-status">Cliques pendentes: 0 / 4 | Retângulos: 0</div>
+			<div id="marking-status" class="panel-status">Pontos pendentes: 0 | Chão: não gerado</div>
 			<p class="panel-hint">Arraste para girar a foto 360°. Role o scroll para zoom (FOV).</p>
 
 			<div class="button-row">
-				<button id="mode-mark-btn" class="panel-btn is-active" type="button">Marcar Chão (4x)</button>
+				<button id="mode-mark-btn" class="panel-btn is-active" type="button">Marcar Chão</button>
 				<button id="mode-walk-btn" class="panel-btn" type="button">Andar no Chão</button>
 			</div>
 
 			<div class="button-row">
 				<button id="undo-point-btn" class="panel-btn" type="button">Desfazer Ponto</button>
-				<button id="undo-rect-btn" class="panel-btn" type="button">Desfazer Retângulo</button>
+				<button id="generate-floor-btn" class="panel-btn panel-btn-primary" type="button" disabled>Gerar Chão</button>
 			</div>
 
 			<div class="button-row">
@@ -140,7 +140,7 @@
 			<div class="panel-section">
 				<h2 class="section-title">Pontos (Vector3)</h2>
 				<p class="panel-hint">Copie os pontos abaixo e me envie, ou cole aqui e clique em Plotar.</p>
-				<textarea id="points-output" class="points-textarea" spellcheck="false" placeholder="Clique 4 vezes no chão da foto para gerar os pontos..."></textarea>
+				<textarea id="points-output" class="points-textarea" spellcheck="false" placeholder="Clique nos pontos do chão e clique em Gerar Chão (ou Enter)..."></textarea>
 				<div class="button-row">
 					<button id="copy-points-btn" class="panel-btn" type="button">Copiar Pontos</button>
 					<button id="apply-points-btn" class="panel-btn" type="button">Plotar Colados</button>
@@ -189,10 +189,13 @@
 			let floorWireframe = null;
 			let floorShadowMesh;
 			let pendingMarkersGroup;
+			let pendingOutline = null;
 
 			// Estado dos pontos demarcados
 			let pendingPoints = [];
-			let floorTrianglePoints = []; // múltiplo de 3 (cada retângulo = 2 triângulos = 6 Vector3)
+			let floorPolygonPoints = []; // vértices do contorno do polígono único (Vector3 no plano horizontal)
+			const FLOOR_HORIZONTAL_PLANE = new THREE.Plane( new THREE.Vector3( 0, 1, 0 ), 0 );
+			const FIRST_POINT_CLOSE_THRESHOLD = 14;
 
 			// Raycaster (igual ao learn-english-360)
 			const raycaster = new THREE.Raycaster();
@@ -271,7 +274,7 @@
 
 				if ( PREDEFINED_FLOOR_POINTS.length >= 3 ) {
 
-					floorTrianglePoints = PREDEFINED_FLOOR_POINTS.map( ( p ) => p.clone() );
+					floorPolygonPoints = PREDEFINED_FLOOR_POINTS.map( ( p ) => p.clone() );
 					rebuildFloorGeometry( true );
 
 				} else {
@@ -489,9 +492,9 @@
 					avatarRoot.add( avatarModel );
 					applyAvatarHeight( avatarHeight );
 
-					if ( floorTrianglePoints.length >= 3 && avatarRoot.position.lengthSq() === 0 ) {
+					if ( floorPolygonPoints.length >= 3 && avatarRoot.position.lengthSq() === 0 ) {
 
-						placeAvatarAtFirstTriangle();
+						placeAvatarOnFloor();
 
 					}
 
@@ -630,35 +633,6 @@
 
 			}
 
-			function orderQuadVertices( pts ) {
-
-				const centroid = new THREE.Vector3();
-				for ( const p of pts ) centroid.add( p );
-				centroid.divideScalar( pts.length );
-
-				const normal = centroid.clone().normalize();
-				const ref = Math.abs( normal.y ) < 0.9
-					? new THREE.Vector3( 0, 1, 0 )
-					: new THREE.Vector3( 1, 0, 0 );
-				const u = new THREE.Vector3().crossVectors( ref, normal ).normalize();
-				const v = new THREE.Vector3().crossVectors( normal, u ).normalize();
-
-				const sorted = pts.slice().sort( ( a, b ) => {
-
-					const da = a.clone().sub( centroid );
-					const db = b.clone().sub( centroid );
-					return Math.atan2( da.dot( v ), da.dot( u ) ) - Math.atan2( db.dot( v ), db.dot( u ) );
-
-				} );
-
-				// 1 retângulo = 2 triângulos: (0, 1, 2) e (0, 2, 3)
-				return [
-					sorted[ 0 ], sorted[ 1 ], sorted[ 2 ],
-					sorted[ 0 ], sorted[ 2 ], sorted[ 3 ],
-				];
-
-			}
-
 			function addPendingMarker( point ) {
 
 				const markerGeo = new THREE.SphereGeometry( 3.2, 16, 16 );
@@ -670,7 +644,32 @@
 
 			}
 
-			function clearPendingMarkers() {
+			function updatePendingOutline() {
+
+				if ( pendingOutline ) {
+
+					scene.remove( pendingOutline );
+					pendingOutline.geometry.dispose();
+					pendingOutline.material.dispose();
+					pendingOutline = null;
+
+				}
+
+				if ( pendingPoints.length < 2 ) return;
+
+				const linePoints = pendingPoints.length >= 3
+					? [ ...pendingPoints, pendingPoints[ 0 ] ]
+					: pendingPoints;
+
+				const lineGeo = new THREE.BufferGeometry().setFromPoints( linePoints );
+				const lineMat = new THREE.LineBasicMaterial( { color: 0xff3b30 } );
+				pendingOutline = new THREE.Line( lineGeo, lineMat );
+				pendingOutline.renderOrder = 4;
+				scene.add( pendingOutline );
+
+			}
+
+			function clearPendingVisuals() {
 
 				while ( pendingMarkersGroup.children.length > 0 ) {
 
@@ -680,26 +679,62 @@
 
 				}
 
-			}
+				if ( pendingOutline ) {
 
-			function snapToExistingVertex( point, threshold = 12 ) {
-
-				let closest = null;
-				let bestDist = threshold;
-
-				for ( const v of floorTrianglePoints ) {
-
-					const d = point.distanceTo( v );
-					if ( d < bestDist ) {
-
-						bestDist = d;
-						closest = v;
-
-					}
+					scene.remove( pendingOutline );
+					pendingOutline.geometry.dispose();
+					pendingOutline.material.dispose();
+					pendingOutline = null;
 
 				}
 
-				return closest ? closest.clone() : point;
+			}
+
+			function projectClickToFloorPlane( ray ) {
+
+				if ( pendingPoints.length === 0 ) {
+
+					const hits = raycaster.intersectObject( sphereMesh, false );
+					if ( hits.length === 0 ) return null;
+					return hits[ 0 ].point.clone().multiplyScalar( FLOOR_INSET_SCALE );
+
+				}
+
+				const floorY = pendingPoints[ 0 ].y;
+				FLOOR_HORIZONTAL_PLANE.constant = - floorY;
+
+				const target = new THREE.Vector3();
+				const hitPlane = ray.intersectPlane( FLOOR_HORIZONTAL_PLANE, target );
+
+				if ( ! hitPlane ) return null;
+
+				// Garante que o ponto projetado permaneça dentro da esfera 360°
+				const maxSphereRadius = SPHERE_RADIUS * FLOOR_INSET_SCALE;
+				const maxHorizRadius = Math.sqrt( Math.max( 1, maxSphereRadius * maxSphereRadius - floorY * floorY ) );
+				const horizLen = Math.hypot( target.x, target.z );
+
+				if ( horizLen > maxHorizRadius ) {
+
+					const scale = maxHorizRadius / horizLen;
+					target.x *= scale;
+					target.z *= scale;
+
+				}
+
+				target.y = floorY;
+				return target;
+
+			}
+
+			function generateFloorFromPending() {
+
+				if ( pendingPoints.length < 3 ) return;
+
+				const floorY = pendingPoints[ 0 ].y;
+				floorPolygonPoints = pendingPoints.map( ( p ) => new THREE.Vector3( p.x, floorY, p.z ) );
+				pendingPoints = [];
+				clearPendingVisuals();
+				rebuildFloorGeometry( true );
 
 			}
 
@@ -720,11 +755,23 @@
 
 				}
 
-				floorGeometry = new THREE.BufferGeometry();
+				if ( floorPolygonPoints.length >= 3 ) {
 
-				if ( floorTrianglePoints.length >= 3 ) {
+					const floorY = floorPolygonPoints[ 0 ].y;
+					const shape = new THREE.Shape();
+					shape.moveTo( floorPolygonPoints[ 0 ].x, - floorPolygonPoints[ 0 ].z );
 
-					floorGeometry.setFromPoints( floorTrianglePoints );
+					for ( let i = 1; i < floorPolygonPoints.length; i ++ ) {
+
+						shape.lineTo( floorPolygonPoints[ i ].x, - floorPolygonPoints[ i ].z );
+
+					}
+
+					shape.closePath();
+
+					floorGeometry = new THREE.ShapeGeometry( shape );
+					floorGeometry.rotateX( - Math.PI / 2 );
+					floorGeometry.translate( 0, floorY, 0 );
 					floorGeometry.computeVertexNormals();
 					floorGeometry.computeBoundingBox();
 					floorGeometry.computeBoundingSphere();
@@ -744,12 +791,13 @@
 
 					if ( placeAvatar || ! avatarRoot.visible ) {
 
-						placeAvatarAtFirstTriangle();
+						placeAvatarOnFloor();
 
 					}
 
 				} else {
 
+					floorGeometry = new THREE.BufferGeometry();
 					floorMesh.geometry = floorGeometry;
 					floorShadowMesh.geometry = floorGeometry;
 					floorMesh.visible = false;
@@ -765,17 +813,33 @@
 
 			}
 
-			function placeAvatarAtFirstTriangle() {
+			function placeAvatarOnFloor() {
 
-				if ( floorTrianglePoints.length < 3 ) return;
+				if ( floorPolygonPoints.length < 3 ) return;
 
-				const center = new THREE.Vector3()
-					.add( floorTrianglePoints[ 0 ] )
-					.add( floorTrianglePoints[ 1 ] )
-					.add( floorTrianglePoints[ 2 ] )
-					.divideScalar( 3 );
+				const center = new THREE.Vector3();
+				for ( const p of floorPolygonPoints ) center.add( p );
+				center.divideScalar( floorPolygonPoints.length );
 
-				const hit = findFloorHitAtXZ( center.x, center.z );
+				let hit = findFloorHitAtXZ( center.x, center.z );
+
+				if ( ! hit && floorGeometry && floorGeometry.attributes.position && floorGeometry.attributes.position.count >= 3 ) {
+
+					// Fallback para polígono côncavo: centro do primeiro triângulo gerado pelo ShapeGeometry
+					const pos = floorGeometry.attributes.position;
+					const index = floorGeometry.index;
+					const i0 = index ? index.getX( 0 ) : 0;
+					const i1 = index ? index.getX( 1 ) : 1;
+					const i2 = index ? index.getX( 2 ) : 2;
+					const triCenter = new THREE.Vector3(
+						( pos.getX( i0 ) + pos.getX( i1 ) + pos.getX( i2 ) ) / 3,
+						( pos.getY( i0 ) + pos.getY( i1 ) + pos.getY( i2 ) ) / 3,
+						( pos.getZ( i0 ) + pos.getZ( i1 ) + pos.getZ( i2 ) ) / 3
+					);
+					hit = findFloorHitAtXZ( triCenter.x, triCenter.z );
+
+				}
+
 				avatarRoot.position.copy( hit ? hit.point : center );
 				avatarRoot.visible = ui ? ui.toggleAvatar.checked : true;
 				walkTarget = null;
@@ -786,7 +850,7 @@
 
 			function findFloorHitAtXZ( x, z ) {
 
-				if ( floorTrianglePoints.length < 3 ) return null;
+				if ( floorPolygonPoints.length < 3 ) return null;
 
 				// Garante interseção mesmo se "Mostrar preenchimento amarelo" estiver desmarcado
 				const wasVisible = floorMesh.visible;
@@ -804,15 +868,15 @@
 				if ( ! ui ) return;
 
 				let text = '';
-				for ( let i = 0; i < floorTrianglePoints.length; i ++ ) {
+				if ( floorPolygonPoints.length >= 3 ) {
 
-					if ( i % 6 === 0 ) {
+					text += `// Polígono único (${ floorPolygonPoints.length } vértices)\n`;
+					for ( let i = 0; i < floorPolygonPoints.length; i ++ ) {
 
-						text += `// Retângulo ${ ( i / 6 ) + 1 }\n`;
+						const p = floorPolygonPoints[ i ];
+						text += `new THREE.Vector3(${ p.x }, ${ p.y }, ${ p.z }),\n`;
 
 					}
-					const p = floorTrianglePoints[ i ];
-					text += `new THREE.Vector3(${ p.x }, ${ p.y }, ${ p.z }),\n`;
 
 				}
 
@@ -850,9 +914,23 @@
 
 				if ( ! ui ) return;
 
-				const rects = Math.floor( floorTrianglePoints.length / 6 );
-				const tris = Math.floor( floorTrianglePoints.length / 3 );
-				ui.markingStatus.textContent = `Cliques pendentes: ${ pendingPoints.length } / 4 | Retângulos: ${ rects } (${ tris } triângulos)`;
+				const triCount = floorGeometry && floorGeometry.index
+					? Math.floor( floorGeometry.index.count / 3 )
+					: ( floorGeometry && floorGeometry.attributes && floorGeometry.attributes.position
+						? Math.floor( floorGeometry.attributes.position.count / 3 )
+						: 0 );
+
+				const floorSummary = floorPolygonPoints.length >= 3
+					? `${ floorPolygonPoints.length } vértices (${ triCount } triângulos)`
+					: 'não gerado';
+
+				ui.markingStatus.textContent = `Pontos pendentes: ${ pendingPoints.length } | Chão: ${ floorSummary }`;
+
+				if ( ui.generateFloorBtn ) {
+
+					ui.generateFloorBtn.disabled = pendingPoints.length < 3;
+
+				}
 
 				ui.modeMarkBtn.classList.toggle( 'is-active', interactionMode === 'mark' );
 				ui.modeWalkBtn.classList.toggle( 'is-active', interactionMode === 'walk' );
@@ -882,31 +960,25 @@
 
 				if ( interactionMode === 'mark' ) {
 
-					const hits = raycaster.intersectObject( sphereMesh, false );
-					if ( hits.length === 0 ) return;
+					const hitPoint = projectClickToFloorPlane( raycaster.ray );
+					if ( ! hitPoint ) return;
 
-					const insetPoint = hits[ 0 ].point.clone().multiplyScalar( FLOOR_INSET_SCALE );
-					const hitPoint = snapToExistingVertex( insetPoint );
-					pendingPoints.push( hitPoint );
-					addPendingMarker( hitPoint );
+					// Se clicar perto do primeiro ponto com >= 3 pontos, fecha e gera o chão
+					if ( pendingPoints.length >= 3 && hitPoint.distanceTo( pendingPoints[ 0 ] ) <= FIRST_POINT_CLOSE_THRESHOLD ) {
 
-					if ( pendingPoints.length === 4 ) {
-
-						const quadTris = orderQuadVertices( pendingPoints );
-						floorTrianglePoints.push( ...quadTris );
-						pendingPoints = [];
-						clearPendingMarkers();
-						rebuildFloorGeometry( floorTrianglePoints.length === 6 );
-
-					} else {
-
-						updateUiStatus();
+						generateFloorFromPending();
+						return;
 
 					}
 
+					pendingPoints.push( hitPoint );
+					addPendingMarker( hitPoint );
+					updatePendingOutline();
+					updateUiStatus();
+
 				} else if ( interactionMode === 'walk' ) {
 
-					if ( floorTrianglePoints.length < 3 ) return;
+					if ( floorPolygonPoints.length < 3 ) return;
 
 					const wasVisible = floorMesh.visible;
 					floorMesh.visible = true;
@@ -940,7 +1012,7 @@
 					modeMarkBtn: document.getElementById( 'mode-mark-btn' ),
 					modeWalkBtn: document.getElementById( 'mode-walk-btn' ),
 					undoPointBtn: document.getElementById( 'undo-point-btn' ),
-					undoRectBtn: document.getElementById( 'undo-rect-btn' ),
+					generateFloorBtn: document.getElementById( 'generate-floor-btn' ),
 					clearFloorBtn: document.getElementById( 'clear-floor-btn' ),
 					toggleFill: document.getElementById( 'toggle-floor-fill' ),
 					toggleEdges: document.getElementById( 'toggle-floor-edges' ),
@@ -1050,38 +1122,29 @@
 						lastMarker.material.dispose();
 
 					}
+					updatePendingOutline();
 					updateUiStatus();
 
 				} );
 
-				ui.undoRectBtn.addEventListener( 'click', () => {
+				ui.generateFloorBtn.addEventListener( 'click', () => {
 
-					if ( floorTrianglePoints.length >= 6 ) {
-
-						floorTrianglePoints.splice( - 6, 6 );
-						rebuildFloorGeometry( false );
-
-					} else if ( floorTrianglePoints.length > 0 ) {
-
-						floorTrianglePoints = [];
-						rebuildFloorGeometry( false );
-
-					}
+					generateFloorFromPending();
 
 				} );
 
 				ui.clearFloorBtn.addEventListener( 'click', () => {
 
 					pendingPoints = [];
-					floorTrianglePoints = [];
-					clearPendingMarkers();
+					floorPolygonPoints = [];
+					clearPendingVisuals();
 					rebuildFloorGeometry( false );
 
 				} );
 
 				ui.toggleFill.addEventListener( 'change', ( e ) => {
 
-					if ( floorTrianglePoints.length >= 3 ) {
+					if ( floorPolygonPoints.length >= 3 ) {
 
 						floorMesh.visible = e.target.checked;
 
@@ -1101,7 +1164,7 @@
 
 				ui.toggleAvatar.addEventListener( 'change', ( e ) => {
 
-					if ( floorTrianglePoints.length >= 3 ) {
+					if ( floorPolygonPoints.length >= 3 ) {
 
 						avatarRoot.visible = e.target.checked;
 
@@ -1164,23 +1227,12 @@
 				ui.applyPointsBtn.addEventListener( 'click', () => {
 
 					const parsed = parsePointsFromText( ui.pointsOutput.value );
-					if ( parsed.length === 4 ) {
+					if ( parsed.length < 3 ) return;
 
-						floorTrianglePoints = orderQuadVertices( parsed );
-
-					} else if ( parsed.length >= 3 ) {
-
-						const validCount = parsed.length - ( parsed.length % 3 );
-						floorTrianglePoints = parsed.slice( 0, validCount );
-
-					} else {
-
-						return;
-
-					}
-
+					const floorY = parsed[ 0 ].y;
+					floorPolygonPoints = parsed.map( ( p ) => new THREE.Vector3( p.x, floorY, p.z ) );
 					pendingPoints = [];
-					clearPendingMarkers();
+					clearPendingVisuals();
 					rebuildFloorGeometry( true );
 
 				} );
@@ -1311,6 +1363,15 @@
 				window.addEventListener( 'keydown', ( event ) => {
 
 					if ( document.activeElement === ui.pointsOutput ) return;
+
+					if ( event.code === 'Enter' && interactionMode === 'mark' && pendingPoints.length >= 3 ) {
+
+						event.preventDefault();
+						generateFloorFromPending();
+						return;
+
+					}
+
 					pressedKeys.add( event.code );
 
 				} );
@@ -1335,7 +1396,7 @@
 
 			function updateAvatarMovement( delta ) {
 
-				if ( ! avatarRoot.visible || floorTrianglePoints.length < 3 ) {
+				if ( ! avatarRoot.visible || floorPolygonPoints.length < 3 ) {
 
 					setAvatarAnimation( 'Idle' );
 					return;
