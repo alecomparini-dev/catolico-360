@@ -234,9 +234,13 @@
 			const cameraRight = new THREE.Vector3();
 			const lockedCameraForward = new THREE.Vector3();
 			const lockedCameraRight = new THREE.Vector3();
+			const lockedWorldDir = new THREE.Vector3();
+			const candidateMoveVector = new THREE.Vector3();
 			const moveVector = new THREE.Vector3();
 			let hasMovementReference = false;
 			let lastMovementInputAngle = 0;
+			let pendingInputAngle = 0;
+			let pendingAngleHoldTime = 0;
 			let isOrbitDragging = false;
 
 			let ui = null;
@@ -1439,34 +1443,96 @@
 					walkTarget = null;
 					walkTargetRing.visible = false;
 
+					camera.getWorldDirection( cameraForward );
+					cameraForward.y = 0;
+					if ( cameraForward.lengthSq() < 1e-6 ) cameraForward.set( 0, 0, 1 );
+					cameraForward.normalize();
+					cameraRight.crossVectors( cameraForward, new THREE.Vector3( 0, 1, 0 ) ).normalize();
+
 					const inputAngle = Math.atan2( rightInput, forwardInput );
-					let angleDiff = Math.abs( inputAngle - lastMovementInputAngle );
-					if ( angleDiff > Math.PI ) angleDiff = Math.PI * 2 - angleDiff;
+					const angleDiff = getShortestAngleDiff( inputAngle, lastMovementInputAngle );
+					let holdLockedDirection = false;
 
-					if ( ! hasMovementReference || isOrbitDragging || angleDiff > 0.22 ) {
+					if ( ! hasMovementReference || isOrbitDragging ) {
 
-						camera.getWorldDirection( cameraForward );
-						cameraForward.y = 0;
-						if ( cameraForward.lengthSq() < 1e-6 ) cameraForward.set( 0, 0, 1 );
-						cameraForward.normalize();
+						syncMovementReference( inputAngle );
 
-						cameraRight.crossVectors( cameraForward, new THREE.Vector3( 0, 1, 0 ) ).normalize();
+					} else {
 
-						lockedCameraForward.copy( cameraForward );
-						lockedCameraRight.copy( cameraRight );
-						hasMovementReference = true;
-						lastMovementInputAngle = inputAngle;
+						const cameraFlipped = lockedCameraForward.dot( cameraForward ) < 0;
+
+						if ( cameraFlipped ) {
+
+							lockedWorldDir
+								.set( 0, 0, 0 )
+								.addScaledVector( lockedCameraForward, Math.cos( lastMovementInputAngle ) )
+								.addScaledVector( lockedCameraRight, Math.sin( lastMovementInputAngle ) )
+								.normalize();
+
+							candidateMoveVector
+								.set( 0, 0, 0 )
+								.addScaledVector( cameraForward, forwardInput )
+								.addScaledVector( cameraRight, rightInput )
+								.normalize();
+
+							if ( candidateMoveVector.dot( lockedWorldDir ) > 0.7 ) {
+
+								syncMovementReference( inputAngle );
+
+							} else if ( angleDiff > 0.45 ) {
+
+								if ( getShortestAngleDiff( inputAngle, pendingInputAngle ) < 0.15 ) {
+
+									pendingAngleHoldTime += delta;
+
+								} else {
+
+									pendingInputAngle = inputAngle;
+									pendingAngleHoldTime = 0;
+
+								}
+
+								if ( pendingAngleHoldTime >= 0.25 ) {
+
+									syncMovementReference( inputAngle );
+
+								} else {
+
+									holdLockedDirection = true;
+
+								}
+
+							} else {
+
+								pendingAngleHoldTime = 0;
+
+							}
+
+						} else if ( angleDiff > 0.45 ) {
+
+							syncMovementReference( inputAngle );
+
+						}
 
 					}
 
-					moveVector
-						.addScaledVector( lockedCameraForward, forwardInput )
-						.addScaledVector( lockedCameraRight, rightInput )
-						.normalize();
+					if ( holdLockedDirection ) {
+
+						moveVector.copy( lockedWorldDir );
+
+					} else {
+
+						moveVector
+							.addScaledVector( lockedCameraForward, forwardInput )
+							.addScaledVector( lockedCameraRight, rightInput )
+							.normalize();
+
+					}
 
 				} else if ( walkTarget ) {
 
 					hasMovementReference = false;
+					pendingAngleHoldTime = 0;
 
 					const dx = walkTarget.x - avatarRoot.position.x;
 					const dz = walkTarget.z - avatarRoot.position.z;
@@ -1488,6 +1554,7 @@
 				} else {
 
 					hasMovementReference = false;
+					pendingAngleHoldTime = 0;
 					setAvatarAnimation( 'Idle' );
 					return;
 
@@ -1573,6 +1640,25 @@
 					setAvatarAnimation( 'Idle' );
 
 				}
+
+			}
+
+			function getShortestAngleDiff( a, b ) {
+
+				let diff = Math.abs( a - b );
+				if ( diff > Math.PI ) diff = Math.PI * 2 - diff;
+				return diff;
+
+			}
+
+			function syncMovementReference( inputAngle ) {
+
+				lockedCameraForward.copy( cameraForward );
+				lockedCameraRight.copy( cameraRight );
+				hasMovementReference = true;
+				lastMovementInputAngle = inputAngle;
+				pendingInputAngle = inputAngle;
+				pendingAngleHoldTime = 0;
 
 			}
 
