@@ -1,0 +1,790 @@
+/**
+ * NavMesh + A* + Funnel (String Pulling) pathfinder for a 2D horizontal walkable polygon (XZ plane).
+ */
+
+const EPS = 1e-5;
+
+/**
+ * Signed 2D area * 2 of triangle (a, b, c) in the XZ plane.
+ * Positive when (a -> b -> c) winds counter-clockwise in (x, z).
+ */
+export function triArea2( a, b, c ) {
+
+	return ( b.x - a.x ) * ( c.z - a.z ) - ( b.z - a.z ) * ( c.x - a.x );
+
+}
+
+function dist2D( a, b ) {
+
+	return Math.hypot( b.x - a.x, b.z - a.z );
+
+}
+
+function distSq2D( a, b ) {
+
+	const dx = b.x - a.x;
+	const dz = b.z - a.z;
+	return dx * dx + dz * dz;
+
+}
+
+function pointsEqual2D( a, b, eps = 1e-4 ) {
+
+	return Math.abs( a.x - b.x ) <= eps && Math.abs( a.z - b.z ) <= eps;
+
+}
+
+function signedDistToEdge2D( a, b, p ) {
+
+	const len = Math.hypot( b.x - a.x, b.z - a.z );
+	if ( len < 1e-8 ) return 0;
+	return triArea2( a, b, p ) / len;
+
+}
+
+function pointInTriangle2D( x, z, a, b, c, tolerance = 1e-4 ) {
+
+	const p = { x, z };
+	const d0 = signedDistToEdge2D( a, b, p );
+	const d1 = signedDistToEdge2D( b, c, p );
+	const d2 = signedDistToEdge2D( c, a, p );
+
+	const allPos = d0 >= - tolerance && d1 >= - tolerance && d2 >= - tolerance;
+	const allNeg = d0 <= tolerance && d1 <= tolerance && d2 <= tolerance;
+	return allPos || allNeg;
+
+}
+
+function closestPointOnSegment2D( px, pz, ax, az, bx, bz ) {
+
+	const abx = bx - ax;
+	const abz = bz - az;
+	const abLenSq = abx * abx + abz * abz;
+	if ( abLenSq < 1e-10 ) return { x: ax, z: az };
+
+	const t = Math.max( 0, Math.min( 1, ( ( px - ax ) * abx + ( pz - az ) * abz ) / abLenSq ) );
+	return { x: ax + abx * t, z: az + abz * t };
+
+}
+
+function closestPointOnTriangle2D( px, pz, a, b, c ) {
+
+	if ( pointInTriangle2D( px, pz, a, b, c, 1e-4 ) ) {
+
+		return { x: px, z: pz, distSq: 0 };
+
+	}
+
+	const candidates = [
+		closestPointOnSegment2D( px, pz, a.x, a.z, b.x, b.z ),
+		closestPointOnSegment2D( px, pz, b.x, b.z, c.x, c.z ),
+		closestPointOnSegment2D( px, pz, c.x, c.z, a.x, a.z ),
+	];
+
+	let best = candidates[ 0 ];
+	let bestDistSq = distSq2D( { x: px, z: pz }, best );
+
+	for ( let i = 1; i < candidates.length; i ++ ) {
+
+		const dSq = distSq2D( { x: px, z: pz }, candidates[ i ] );
+		if ( dSq < bestDistSq ) {
+
+			bestDistSq = dSq;
+			best = candidates[ i ];
+
+		}
+
+	}
+
+	return { x: best.x, z: best.z, distSq: bestDistSq };
+
+}
+
+function segmentsProperlyIntersect2D( a, b, c, d ) {
+
+	const d1 = triArea2( c, d, a );
+	const d2 = triArea2( c, d, b );
+	const d3 = triArea2( a, b, c );
+	const d4 = triArea2( a, b, d );
+
+	if ( ( ( d1 > EPS && d2 < - EPS ) || ( d1 < - EPS && d2 > EPS ) ) &&
+		( ( d3 > EPS && d4 < - EPS ) || ( d3 < - EPS && d4 > EPS ) ) ) {
+
+		return true;
+
+	}
+
+	return false;
+
+}
+
+/**
+ * Builds a NavMesh from Three.js BufferGeometry raw position and index arrays.
+ *
+ * @param {ArrayLike<number>} positions Flat [x, y, z, ...] vertex coordinates in world space.
+ * @param {ArrayLike<number>|null} indices Flat triangle indices, or null for non-indexed geometry.
+ * @param {number} [floorY=0] Horizontal plane Y coordinate.
+ * @returns {object} NavMesh structure with vertices, triangles, faceToTri map, and boundaryEdges.
+ */
+export function buildNavMeshFromGeometryData( positions, indices, floorY = 0 ) {
+
+	const vertices = [];
+	const vertexKeyToId = new Map();
+	const rawVertexCount = Math.floor( ( positions ? positions.length : 0 ) / 3 );
+	const rawToCanon = new Int32Array( rawVertexCount );
+
+	for ( let i = 0; i < rawVertexCount; i ++ ) {
+
+		const x = positions[ i * 3 ];
+		const y = positions[ i * 3 + 1 ];
+		const z = positions[ i * 3 + 2 ];
+		const key = `${ Math.round( x * 1e4 ) }_${ Math.round( z * 1e4 ) }`;
+
+		let canonId = vertexKeyToId.get( key );
+		if ( canonId === undefined ) {
+
+			canonId = vertices.length;
+			vertices.push( { x, y, z } );
+			vertexKeyToId.set( key, canonId );
+
+		}
+
+		rawToCanon[ i ] = canonId;
+
+	}
+
+	const triCount = indices ? Math.floor( indices.length / 3 ) : Math.floor( rawVertexCount / 3 );
+	const triangles = [];
+	const faceToTri = new Map();
+	const edgeMap = new Map();
+
+	for ( let f = 0; f < triCount; f ++ ) {
+
+		const r0 = indices ? indices[ f * 3 ] : f * 3;
+		const r1 = indices ? indices[ f * 3 + 1 ] : f * 3 + 1;
+		const r2 = indices ? indices[ f * 3 + 2 ] : f * 3 + 2;
+
+		const c0 = rawToCanon[ r0 ];
+		const c1 = rawToCanon[ r1 ];
+		const c2 = rawToCanon[ r2 ];
+
+		if ( c0 === c1 || c1 === c2 || c0 === c2 ) continue;
+
+		const v0 = vertices[ c0 ];
+		const v1 = vertices[ c1 ];
+		const v2 = vertices[ c2 ];
+
+		if ( Math.abs( triArea2( v0, v1, v2 ) ) < 1e-4 ) continue;
+
+		const triId = triangles.length;
+		const centroid = {
+			x: ( v0.x + v1.x + v2.x ) / 3,
+			z: ( v0.z + v1.z + v2.z ) / 3,
+		};
+
+		const tri = {
+			id: triId,
+			faceIndex: f,
+			v: [ c0, c1, c2 ],
+			centroid,
+			neighbors: [],
+		};
+
+		triangles.push( tri );
+		faceToTri.set( f, triId );
+
+		const edges = [
+			[ c0, c1 ],
+			[ c1, c2 ],
+			[ c2, c0 ],
+		];
+
+		for ( let e = 0; e < 3; e ++ ) {
+
+			const u = edges[ e ][ 0 ];
+			const v = edges[ e ][ 1 ];
+			const a = Math.min( u, v );
+			const b = Math.max( u, v );
+			const key = `${ a }_${ b }`;
+			let list = edgeMap.get( key );
+			if ( ! list ) {
+
+				list = [];
+				edgeMap.set( key, list );
+
+			}
+			list.push( { triId, a, b } );
+
+		}
+
+	}
+
+	const boundaryEdges = [];
+
+	for ( const list of edgeMap.values() ) {
+
+		if ( list.length === 1 ) {
+
+			const { a, b } = list[ 0 ];
+			boundaryEdges.push( { a: vertices[ a ], b: vertices[ b ] } );
+			continue;
+
+		}
+
+		for ( let i = 0; i < list.length; i ++ ) {
+
+			for ( let j = i + 1; j < list.length; j ++ ) {
+
+				const t1 = triangles[ list[ i ].triId ];
+				const t2 = triangles[ list[ j ].triId ];
+				const va = vertices[ list[ i ].a ];
+				const vb = vertices[ list[ i ].b ];
+
+				if ( triArea2( t1.centroid, va, vb ) > 0 ) {
+
+					t1.neighbors.push( { neighborId: t2.id, left: va, right: vb } );
+
+				} else {
+
+					t1.neighbors.push( { neighborId: t2.id, left: vb, right: va } );
+
+				}
+
+				if ( triArea2( t2.centroid, va, vb ) > 0 ) {
+
+					t2.neighbors.push( { neighborId: t1.id, left: va, right: vb } );
+
+				} else {
+
+					t2.neighbors.push( { neighborId: t1.id, left: vb, right: va } );
+
+				}
+
+			}
+
+		}
+
+	}
+
+	return {
+		floorY,
+		vertices,
+		triangles,
+		faceToTri,
+		boundaryEdges,
+	};
+
+}
+
+/**
+ * Finds the NavMesh triangle containing (x, z) in the horizontal plane.
+ */
+export function findTriangleAtXZ( navMesh, x, z, tolerance = 1e-4 ) {
+
+	if ( ! navMesh || ! navMesh.triangles || navMesh.triangles.length === 0 ) return null;
+
+	const { vertices, triangles } = navMesh;
+	for ( let i = 0; i < triangles.length; i ++ ) {
+
+		const tri = triangles[ i ];
+		const va = vertices[ tri.v[ 0 ] ];
+		const vb = vertices[ tri.v[ 1 ] ];
+		const vc = vertices[ tri.v[ 2 ] ];
+
+		if ( pointInTriangle2D( x, z, va, vb, vc, tolerance ) ) {
+
+			return tri;
+
+		}
+
+	}
+
+	return null;
+
+}
+
+/**
+ * Finds the closest point on the NavMesh to (x, z).
+ */
+export function findNearestPointOnNavMesh( navMesh, x, z ) {
+
+	if ( ! navMesh || ! navMesh.triangles || navMesh.triangles.length === 0 ) return null;
+
+	const insideTri = findTriangleAtXZ( navMesh, x, z, 1e-3 );
+	if ( insideTri ) {
+
+		return { tri: insideTri, x, z, distSq: 0 };
+
+	}
+
+	const { vertices, triangles } = navMesh;
+	let bestTri = null;
+	let bestX = x;
+	let bestZ = z;
+	let bestDistSq = Infinity;
+
+	for ( let i = 0; i < triangles.length; i ++ ) {
+
+		const tri = triangles[ i ];
+		const res = closestPointOnTriangle2D(
+			x,
+			z,
+			vertices[ tri.v[ 0 ] ],
+			vertices[ tri.v[ 1 ] ],
+			vertices[ tri.v[ 2 ] ]
+		);
+
+		if ( res.distSq < bestDistSq ) {
+
+			bestDistSq = res.distSq;
+			bestTri = tri;
+			bestX = res.x;
+			bestZ = res.z;
+
+		}
+
+	}
+
+	if ( ! bestTri ) return null;
+	return { tri: bestTri, x: bestX, z: bestZ, distSq: bestDistSq };
+
+}
+
+/**
+ * Checks if segment (a -> b) stays inside the walkable NavMesh.
+ */
+export function isSegmentInsideNavMesh( navMesh, a, b ) {
+
+	if ( ! navMesh || navMesh.triangles.length === 0 ) return false;
+
+	const midX = ( a.x + b.x ) * 0.5;
+	const midZ = ( a.z + b.z ) * 0.5;
+	if ( ! findTriangleAtXZ( navMesh, midX, midZ, 1e-3 ) ) return false;
+
+	for ( const edge of navMesh.boundaryEdges ) {
+
+		if ( segmentsProperlyIntersect2D( a, b, edge.a, edge.b ) ) {
+
+			return false;
+
+		}
+
+	}
+
+	// Sample a couple of intermediate points to catch grazing exits through concave vertices
+	for ( const t of [ 0.25, 0.75 ] ) {
+
+		const sx = a.x + ( b.x - a.x ) * t;
+		const sz = a.z + ( b.z - a.z ) * t;
+		if ( ! findTriangleAtXZ( navMesh, sx, sz, 1e-3 ) ) return false;
+
+	}
+
+	return true;
+
+}
+
+function findTriangleChannelAStar( navMesh, startTriId, goalTriId, startPt, goalPt ) {
+
+	const { triangles } = navMesh;
+	const n = triangles.length;
+	const gScore = new Float64Array( n ).fill( Infinity );
+	const fScore = new Float64Array( n ).fill( Infinity );
+	const closed = new Uint8Array( n );
+	const parentTri = new Int32Array( n ).fill( - 1 );
+	const parentLink = new Array( n ).fill( null );
+	const anchorPts = new Array( n ).fill( null );
+
+	gScore[ startTriId ] = 0;
+	fScore[ startTriId ] = dist2D( startPt, goalPt );
+	anchorPts[ startTriId ] = startPt;
+
+	const openSet = [ startTriId ];
+
+	while ( openSet.length > 0 ) {
+
+		let bestIdx = 0;
+		let bestF = fScore[ openSet[ 0 ] ];
+		for ( let i = 1; i < openSet.length; i ++ ) {
+
+			const id = openSet[ i ];
+			if ( fScore[ id ] < bestF ) {
+
+				bestF = fScore[ id ];
+				bestIdx = i;
+
+			}
+
+		}
+
+		const currentId = openSet.splice( bestIdx, 1 )[ 0 ];
+		if ( currentId === goalTriId ) {
+
+			const links = [];
+			let cur = goalTriId;
+			while ( cur !== startTriId ) {
+
+				links.push( parentLink[ cur ] );
+				cur = parentTri[ cur ];
+
+			}
+			links.reverse();
+			return links;
+
+		}
+
+		closed[ currentId ] = 1;
+		const currentTri = triangles[ currentId ];
+		const currentAnchor = anchorPts[ currentId ];
+
+		for ( let i = 0; i < currentTri.neighbors.length; i ++ ) {
+
+			const link = currentTri.neighbors[ i ];
+			const nextId = link.neighborId;
+			if ( closed[ nextId ] ) continue;
+
+			const mid = {
+				x: ( link.left.x + link.right.x ) * 0.5,
+				z: ( link.left.z + link.right.z ) * 0.5,
+			};
+
+			const tentativeG = gScore[ currentId ] + dist2D( currentAnchor, mid );
+			if ( tentativeG < gScore[ nextId ] ) {
+
+				parentTri[ nextId ] = currentId;
+				parentLink[ nextId ] = link;
+				anchorPts[ nextId ] = mid;
+				gScore[ nextId ] = tentativeG;
+				fScore[ nextId ] = tentativeG + dist2D( mid, goalPt );
+
+				if ( ! openSet.includes( nextId ) ) {
+
+					openSet.push( nextId );
+
+				}
+
+			}
+
+		}
+
+	}
+
+	return null;
+
+}
+
+function funnelStringPull( startPt, goalPt, channelLinks ) {
+
+	const portals = [];
+	for ( let i = 0; i < channelLinks.length; i ++ ) {
+
+		portals.push( {
+			left: { x: channelLinks[ i ].left.x, z: channelLinks[ i ].left.z },
+			right: { x: channelLinks[ i ].right.x, z: channelLinks[ i ].right.z },
+		} );
+
+	}
+	portals.push( {
+		left: { x: goalPt.x, z: goalPt.z },
+		right: { x: goalPt.x, z: goalPt.z },
+	} );
+
+	let portalApex = { x: startPt.x, z: startPt.z };
+	let portalLeft = { x: startPt.x, z: startPt.z };
+	let portalRight = { x: startPt.x, z: startPt.z };
+	let apexIndex = - 1;
+	let leftIndex = - 1;
+	let rightIndex = - 1;
+
+	const waypoints = [];
+	const pushWaypoint = ( pt ) => {
+
+		const prev = waypoints.length > 0 ? waypoints[ waypoints.length - 1 ] : startPt;
+		if ( ! pointsEqual2D( prev, pt, 1e-3 ) ) {
+
+			waypoints.push( { x: pt.x, z: pt.z } );
+
+		}
+
+	};
+
+	const maxIter = portals.length * portals.length + 100;
+	let iter = 0;
+
+	for ( let i = 0; i < portals.length && iter < maxIter; i ++, iter ++ ) {
+
+		if ( i === portals.length - 1 ) {
+
+			if ( ! pointsEqual2D( portalApex, portalLeft ) && triArea2( portalApex, portalLeft, goalPt ) < - 1e-6 ) {
+
+				pushWaypoint( portalLeft );
+				portalApex = portalLeft;
+				apexIndex = leftIndex;
+				portalLeft = portalApex;
+				portalRight = portalApex;
+				leftIndex = apexIndex;
+				rightIndex = apexIndex;
+				i = apexIndex;
+				continue;
+
+			}
+
+			if ( ! pointsEqual2D( portalApex, portalRight ) && triArea2( portalApex, portalRight, goalPt ) > 1e-6 ) {
+
+				pushWaypoint( portalRight );
+				portalApex = portalRight;
+				apexIndex = rightIndex;
+				portalLeft = portalApex;
+				portalRight = portalApex;
+				leftIndex = apexIndex;
+				rightIndex = apexIndex;
+				i = apexIndex;
+				continue;
+
+			}
+
+			break;
+
+		}
+
+		const left = portals[ i ].left;
+		const right = portals[ i ].right;
+
+		// Update right side of funnel
+		if ( triArea2( portalApex, portalRight, right ) <= 0 ) {
+
+			if ( pointsEqual2D( portalApex, portalRight ) || triArea2( portalApex, portalLeft, right ) > 0 ) {
+
+				portalRight = right;
+				rightIndex = i;
+
+			} else {
+
+				pushWaypoint( portalLeft );
+				portalApex = portalLeft;
+				apexIndex = leftIndex;
+				portalLeft = portalApex;
+				portalRight = portalApex;
+				leftIndex = apexIndex;
+				rightIndex = apexIndex;
+				i = apexIndex;
+				continue;
+
+			}
+
+		}
+
+		// Update left side of funnel
+		if ( triArea2( portalApex, portalLeft, left ) >= 0 ) {
+
+			if ( pointsEqual2D( portalApex, portalLeft ) || triArea2( portalApex, portalRight, left ) < 0 ) {
+
+				portalLeft = left;
+				leftIndex = i;
+
+			} else {
+
+				pushWaypoint( portalRight );
+				portalApex = portalRight;
+				apexIndex = rightIndex;
+				portalLeft = portalApex;
+				portalRight = portalApex;
+				leftIndex = apexIndex;
+				rightIndex = apexIndex;
+				i = apexIndex;
+				continue;
+
+			}
+
+		}
+
+	}
+
+	pushWaypoint( goalPt );
+
+	if ( waypoints.length === 0 && ! pointsEqual2D( startPt, goalPt, 1e-3 ) ) {
+
+		waypoints.push( { x: goalPt.x, z: goalPt.z } );
+
+	}
+
+	return waypoints;
+
+}
+
+function applyCornerInset( navMesh, startPt, rawWaypoints, cornerInset ) {
+
+	if ( cornerInset <= 0 || rawWaypoints.length <= 1 ) return rawWaypoints;
+
+	const adjusted = rawWaypoints.map( ( p ) => ( { x: p.x, z: p.z } ) );
+
+	for ( let i = 0; i < adjusted.length - 1; i ++ ) {
+
+		const prev = i === 0 ? startPt : adjusted[ i - 1 ];
+		const curr = adjusted[ i ];
+		const next = adjusted[ i + 1 ];
+
+		const dPrev = dist2D( curr, prev );
+		const dNext = dist2D( curr, next );
+		if ( dPrev < 1e-3 || dNext < 1e-3 ) continue;
+
+		// Bisector pointing away from the obstacle corner into the walkable interior
+		const bx = - ( ( prev.x - curr.x ) / dPrev + ( next.x - curr.x ) / dNext );
+		const bz = - ( ( prev.z - curr.z ) / dPrev + ( next.z - curr.z ) / dNext );
+		const bLen = Math.hypot( bx, bz );
+		if ( bLen < 1e-4 ) continue;
+
+		const ux = bx / bLen;
+		const uz = bz / bLen;
+
+		const tryOffsets = [ cornerInset, cornerInset * 0.5, 0.5 ];
+		for ( const offset of tryOffsets ) {
+
+			if ( offset <= 0 ) continue;
+			const cand = { x: curr.x + ux * offset, z: curr.z + uz * offset };
+			if (
+				findTriangleAtXZ( navMesh, cand.x, cand.z, 1e-4 ) &&
+				isSegmentInsideNavMesh( navMesh, prev, cand ) &&
+				isSegmentInsideNavMesh( navMesh, cand, next )
+			) {
+
+				adjusted[ i ] = cand;
+				break;
+
+			}
+
+		}
+
+	}
+
+	return adjusted;
+
+}
+
+/**
+ * Computes the shortest walkable path inside the NavMesh from startPos to goalPos.
+ *
+ * @param {object} navMesh NavMesh built by buildNavMeshFromGeometryData.
+ * @param {{x:number, z:number}} startPos Start position in world XZ.
+ * @param {{x:number, z:number}} goalPos Goal position in world XZ.
+ * @param {{goalFaceIndex?:number, cornerInset?:number}} [options]
+ * @returns {Array<{x:number, y:number, z:number}>|null} Ordered waypoints ending at goalPos, or null if unreachable.
+ */
+export function findNavPath( navMesh, startPos, goalPos, options = {} ) {
+
+	if ( ! navMesh || ! navMesh.triangles || navMesh.triangles.length === 0 ) return null;
+
+	const { goalFaceIndex = - 1, cornerInset = 2.0 } = options;
+
+	const startInside = findTriangleAtXZ( navMesh, startPos.x, startPos.z, 1e-2 );
+	const startInfo = startInside
+		? { tri: startInside, x: startPos.x, z: startPos.z }
+		: findNearestPointOnNavMesh( navMesh, startPos.x, startPos.z );
+
+	if ( ! startInfo ) return null;
+
+	let goalTri = null;
+	let goalPt = { x: goalPos.x, z: goalPos.z };
+
+	if ( goalFaceIndex >= 0 && navMesh.faceToTri.has( goalFaceIndex ) ) {
+
+		goalTri = navMesh.triangles[ navMesh.faceToTri.get( goalFaceIndex ) ];
+
+	} else {
+
+		const goalInside = findTriangleAtXZ( navMesh, goalPos.x, goalPos.z, 1e-2 );
+		if ( goalInside ) {
+
+			goalTri = goalInside;
+
+		} else {
+
+			const nearestGoal = findNearestPointOnNavMesh( navMesh, goalPos.x, goalPos.z );
+			if ( nearestGoal ) {
+
+				goalTri = nearestGoal.tri;
+				goalPt = { x: nearestGoal.x, z: nearestGoal.z };
+
+			}
+
+		}
+
+	}
+
+	if ( ! goalTri ) return null;
+
+	const startPt = { x: startInfo.x, z: startInfo.z };
+
+	if ( pointsEqual2D( startPt, goalPt, 1e-3 ) ) {
+
+		return [ { x: goalPt.x, y: navMesh.floorY, z: goalPt.z } ];
+
+	}
+
+	if ( startInfo.tri.id === goalTri.id ) {
+
+		return [ { x: goalPt.x, y: navMesh.floorY, z: goalPt.z } ];
+
+	}
+
+	const channelLinks = findTriangleChannelAStar( navMesh, startInfo.tri.id, goalTri.id, startPt, goalPt );
+	if ( ! channelLinks ) return null;
+
+	const rawWaypoints = funnelStringPull( startPt, goalPt, channelLinks );
+	const finalWaypoints = applyCornerInset( navMesh, startPt, rawWaypoints, cornerInset );
+
+	return finalWaypoints.map( ( pt ) => ( {
+		x: pt.x,
+		y: navMesh.floorY,
+		z: pt.z,
+	} ) );
+
+}
+
+/**
+ * Slides a blocked horizontal movement vector along the nearest NavMesh boundary edge.
+ */
+export function findEdgeSlideTarget( navMesh, curX, curZ, dx, dz ) {
+
+	if ( ! navMesh || navMesh.boundaryEdges.length === 0 ) return null;
+
+	let bestEdge = null;
+	let bestDistSq = Infinity;
+
+	for ( const edge of navMesh.boundaryEdges ) {
+
+		const closest = closestPointOnSegment2D( curX, curZ, edge.a.x, edge.a.z, edge.b.x, edge.b.z );
+		const dSq = distSq2D( { x: curX, z: curZ }, closest );
+		if ( dSq < bestDistSq ) {
+
+			bestDistSq = dSq;
+			bestEdge = edge;
+
+		}
+
+	}
+
+	if ( ! bestEdge ) return null;
+
+	const ex = bestEdge.b.x - bestEdge.a.x;
+	const ez = bestEdge.b.z - bestEdge.a.z;
+	const eLenSq = ex * ex + ez * ez;
+	if ( eLenSq < 1e-8 ) return null;
+
+	const dot = ( dx * ex + dz * ez ) / eLenSq;
+	const slideX = ex * dot;
+	const slideZ = ez * dot;
+	if ( slideX * slideX + slideZ * slideZ < 1e-8 ) return null;
+
+	const candX = curX + slideX;
+	const candZ = curZ + slideZ;
+
+	if ( findTriangleAtXZ( navMesh, candX, candZ, 1e-3 ) ) {
+
+		return { x: candX, z: candZ };
+
+	}
+
+	return null;
+
+}
