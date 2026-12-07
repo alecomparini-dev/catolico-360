@@ -157,6 +157,7 @@
 
 				<div class="button-row">
 					<button id="clear-mirror-btn" class="panel-btn panel-btn-warn" type="button">Limpar Espelho</button>
+					<button id="copy-mirror-points-btn" class="panel-btn" type="button" disabled>Copiar Pontos</button>
 				</div>
 
 				<div class="control-row checkbox-row" style="margin-top:8px;">
@@ -168,7 +169,7 @@
 
 				<div class="control-row checkbox-row">
 					<label for="toggle-mirror-outline">
-						<input id="toggle-mirror-outline" type="checkbox" checked>
+						<input id="toggle-mirror-outline" type="checkbox">
 						<span>Mostrar moldura guia</span>
 					</label>
 				</div>
@@ -176,25 +177,25 @@
 				<div class="control-row">
 					<label for="mirror-distance-slider">
 						<span>Distância do espelho</span>
-						<strong id="mirror-distance-value">280</strong>
+						<strong id="mirror-distance-value">220</strong>
 					</label>
-					<input id="mirror-distance-slider" type="range" min="60" max="480" step="5" value="280">
+					<input id="mirror-distance-slider" type="range" min="60" max="480" step="5" value="220">
 				</div>
 
 				<div class="control-row">
 					<label for="mirror-yaw-slider">
 						<span>Ângulo da parede (°)</span>
-						<strong id="mirror-yaw-value">0°</strong>
+						<strong id="mirror-yaw-value">7°</strong>
 					</label>
-					<input id="mirror-yaw-slider" type="range" min="-70" max="70" step="1" value="0">
+					<input id="mirror-yaw-slider" type="range" min="-70" max="70" step="1" value="7">
 				</div>
 
 				<div class="control-row">
 					<label for="mirror-opacity-slider">
 						<span>Intensidade do reflexo (%)</span>
-						<strong id="mirror-opacity-value">85%</strong>
+						<strong id="mirror-opacity-value">100%</strong>
 					</label>
-					<input id="mirror-opacity-slider" type="range" min="10" max="100" step="5" value="85">
+					<input id="mirror-opacity-slider" type="range" min="10" max="100" step="5" value="100">
 				</div>
 			</div>
 
@@ -246,6 +247,48 @@
 
 			// Cole aqui os pontos exportados quando quiser fixar o chão no código:
 			const PREDEFINED_FLOOR_POINTS = [];
+
+			// Cole aqui os pontos exportados do espelho quando quiser fixá-lo na cena:
+			const PREDEFINED_MIRROR_DIRS = [
+				{ x: 0.724854, y: 0.414312, z: 0.550393 },
+				{ x: 0.422235, y: 0.354242, z: 0.834404 },
+				{ x: 0.442032, y: -0.232229, z: 0.866417 },
+				{ x: 0.685743, y: -0.254376, z: 0.681945 },
+				{ x: 0.685635, y: -0.234866, z: 0.689016 },
+				{ x: 0.680285, y: -0.218411, z: 0.699649 },
+				{ x: 0.683411, y: -0.19989, z: 0.702135 },
+				{ x: 0.682044, y: -0.188248, z: 0.706667 },
+				{ x: 0.667845, y: -0.191324, z: 0.71929 },
+				{ x: 0.660605, y: -0.183008, z: 0.728086 },
+				{ x: 0.671436, y: -0.166016, z: 0.722227 },
+				{ x: 0.682776, y: -0.156542, z: 0.713661 },
+				{ x: 0.695306, y: -0.159846, z: 0.700714 },
+				{ x: 0.702481, y: -0.158951, z: 0.693726 },
+				{ x: 0.702625, y: -0.147585, z: 0.696087 },
+				{ x: 0.682373, y: -0.146135, z: 0.716248 },
+				{ x: 0.690084, y: -0.124616, z: 0.71292 },
+				{ x: 0.706084, y: -0.123755, z: 0.69723 },
+				{ x: 0.713767, y: -0.124501, z: 0.689229 },
+				{ x: 0.724379, y: -0.11472, z: 0.67979 },
+				{ x: 0.738222, y: -0.110484, z: 0.665448 },
+				{ x: 0.750661, y: -0.101763, z: 0.652803 },
+				{ x: 0.75111, y: -0.118376, z: 0.649477 },
+				{ x: 0.761927, y: -0.130489, z: 0.634382 },
+				{ x: 0.770653, y: -0.138244, z: 0.622079 },
+				{ x: 0.76695, y: -0.158474, z: 0.621831 },
+				{ x: 0.755797, y: -0.16185, z: 0.634489 },
+				{ x: 0.756375, y: -0.188821, z: 0.626294 },
+				{ x: 0.744758, y: -0.207821, z: 0.63415 },
+				{ x: 0.728954, y: -0.205851, z: 0.652879 },
+				{ x: 0.725062, y: -0.1872, z: 0.662752 },
+				{ x: 0.722244, y: -0.175442, z: 0.669017 },
+				{ x: 0.710149, y: -0.198373, z: 0.675527 },
+				{ x: 0.70851, y: -0.220012, z: 0.670528 },
+				{ x: 0.71171, y: -0.23879, z: 0.660642 },
+				{ x: 0.725516, y: -0.217331, z: 0.652989 },
+				{ x: 0.745706, y: -0.235562, z: 0.623244 },
+				{ x: 0.776314, y: -0.232197, z: 0.586021 },
+			];
 
 			const SPHERE_RADIUS = 500;
 			const FLOOR_INSET_SCALE = 0.995;
@@ -314,9 +357,9 @@
 			let pendingMirrorOutline = null;
 			let mirrorMesh = null;
 			let mirrorOutline = null;
-			let mirrorDistance = 280;
-			let mirrorYawDeg = 0;
-			let mirrorOpacity = 0.85;
+			let mirrorDistance = 220;
+			let mirrorYawDeg = 7;
+			let mirrorOpacity = 1.0;
 			const MIRROR_MARKER_RADIUS = SPHERE_RADIUS * 0.985;
 
 			// Controles e modos
@@ -384,6 +427,13 @@
 				createAvatarObjects();
 				setupUi();
 				setupEvents();
+
+				if ( PREDEFINED_MIRROR_DIRS.length >= 3 ) {
+
+					mirrorDirs = PREDEFINED_MIRROR_DIRS.map( ( d ) => new THREE.Vector3( d.x, d.y, d.z ).normalize() );
+					rebuildMirrorGeometry();
+
+				}
 
 				if ( PREDEFINED_FLOOR_POINTS.length > 0 ) {
 
@@ -1229,6 +1279,12 @@
 
 				}
 
+				if ( ui.copyMirrorPointsBtn ) {
+
+					ui.copyMirrorPointsBtn.disabled = mirrorDirs.length === 0 && pendingMirrorDirs.length === 0;
+
+				}
+
 				ui.modeMarkBtn.classList.toggle( 'is-active', interactionMode === 'mark' );
 				ui.modeWalkBtn.classList.toggle( 'is-active', interactionMode === 'walk' );
 				if ( ui.modeMirrorBtn ) {
@@ -1853,6 +1909,7 @@
 					undoMirrorBtn: document.getElementById( 'undo-mirror-btn' ),
 					generateMirrorBtn: document.getElementById( 'generate-mirror-btn' ),
 					clearMirrorBtn: document.getElementById( 'clear-mirror-btn' ),
+					copyMirrorPointsBtn: document.getElementById( 'copy-mirror-points-btn' ),
 					toggleMirror: document.getElementById( 'toggle-mirror' ),
 					toggleMirrorOutline: document.getElementById( 'toggle-mirror-outline' ),
 					mirrorDistanceSlider: document.getElementById( 'mirror-distance-slider' ),
@@ -1963,6 +2020,54 @@
 						clearPendingMirrorVisuals();
 						disposeMirrorMesh();
 						updateUiStatus();
+
+					} );
+
+				}
+
+				if ( ui.copyMirrorPointsBtn ) {
+
+					ui.copyMirrorPointsBtn.addEventListener( 'click', async () => {
+
+						const dirs = mirrorDirs.length > 0 ? mirrorDirs : pendingMirrorDirs;
+						if ( dirs.length === 0 ) return;
+
+						const payload = {
+							dirs: dirs.map( ( d ) => ( {
+								x: Number( d.x.toFixed( 6 ) ),
+								y: Number( d.y.toFixed( 6 ) ),
+								z: Number( d.z.toFixed( 6 ) ),
+							} ) ),
+							distance: mirrorDistance,
+							yawDeg: mirrorYawDeg,
+							opacity: mirrorOpacity,
+						};
+						const text = JSON.stringify( payload, null, 2 );
+
+						try {
+
+							await navigator.clipboard.writeText( text );
+
+						} catch {
+
+							const temp = document.createElement( 'textarea' );
+							temp.value = text;
+							temp.style.position = 'fixed';
+							temp.style.opacity = '0';
+							document.body.appendChild( temp );
+							temp.select();
+							document.execCommand( 'copy' );
+							document.body.removeChild( temp );
+
+						}
+
+						const orig = ui.copyMirrorPointsBtn.textContent;
+						ui.copyMirrorPointsBtn.textContent = 'Copiado!';
+						setTimeout( () => {
+
+							ui.copyMirrorPointsBtn.textContent = orig;
+
+						}, 1400 );
 
 					} );
 
