@@ -209,9 +209,15 @@
 			</div>
 		</aside>
 
-		<div id="joystick-zone" aria-label="Joystick para controlar o avatar">
-			<div id="joystick-base">
-				<div id="joystick-stick"></div>
+		<div id="joystick-zone" class="joystick-zone" aria-label="Joystick para controlar o avatar">
+			<div id="joystick-base" class="joystick-base">
+				<div id="joystick-stick" class="joystick-stick"></div>
+			</div>
+		</div>
+
+		<div id="camera-joystick-zone" class="joystick-zone" aria-label="Joystick para controlar a câmera">
+			<div id="camera-joystick-base" class="joystick-base">
+				<div id="camera-joystick-stick" class="joystick-stick"></div>
 			</div>
 		</div>
 
@@ -317,7 +323,12 @@
 			let interactionMode = 'mark'; // 'mark' | 'walk' | 'mirror'
 			const pressedKeys = new Set();
 			const joystickInput = { x: 0, y: 0, active: false, pointerId: null };
+			const cameraJoystickInput = { x: 0, y: 0, active: false, pointerId: null };
 			const JOYSTICK_DEADZONE = 0.08;
+			const CAMERA_JOYSTICK_YAW_SPEED = 0.65;
+			const CAMERA_JOYSTICK_PITCH_SPEED = 0.65;
+			const cameraSpherical = new THREE.Spherical();
+			const cameraOffset = new THREE.Vector3();
 			const clock = new THREE.Clock();
 			const cameraForward = new THREE.Vector3();
 			const cameraRight = new THREE.Vector3();
@@ -1828,6 +1839,9 @@
 					joystickZone: document.getElementById( 'joystick-zone' ),
 					joystickBase: document.getElementById( 'joystick-base' ),
 					joystickStick: document.getElementById( 'joystick-stick' ),
+					cameraJoystickZone: document.getElementById( 'camera-joystick-zone' ),
+					cameraJoystickBase: document.getElementById( 'camera-joystick-base' ),
+					cameraJoystickStick: document.getElementById( 'camera-joystick-stick' ),
 					markingStatus: document.getElementById( 'marking-status' ),
 					modeMarkBtn: document.getElementById( 'mode-mark-btn' ),
 					modeWalkBtn: document.getElementById( 'mode-walk-btn' ),
@@ -2200,16 +2214,16 @@
 
 			}
 
-			function setupJoystick() {
+			function bindVirtualJoystick( zone, base, stick, inputState ) {
 
-				if ( ! ui || ! ui.joystickZone || ! ui.joystickBase || ! ui.joystickStick ) return;
+				if ( ! zone || ! base || ! stick ) return;
 
 				const updateStickFromPointer = ( clientX, clientY ) => {
 
-					const rect = ui.joystickBase.getBoundingClientRect();
+					const rect = base.getBoundingClientRect();
 					const centerX = rect.left + rect.width / 2;
 					const centerY = rect.top + rect.height / 2;
-					const maxRadius = Math.max( 1, ( rect.width - ui.joystickStick.offsetWidth ) / 2 );
+					const maxRadius = Math.max( 1, ( rect.width - stick.offsetWidth ) / 2 );
 
 					let dx = clientX - centerX;
 					let dy = clientY - centerY;
@@ -2222,40 +2236,40 @@
 
 					}
 
-					ui.joystickStick.style.transform = `translate3d(${ dx }px, ${ dy }px, 0)`;
-					joystickInput.x = dx / maxRadius;
-					joystickInput.y = - dy / maxRadius; // cima = positivo (para frente)
+					stick.style.transform = `translate3d(${ dx }px, ${ dy }px, 0)`;
+					inputState.x = dx / maxRadius;
+					inputState.y = - dy / maxRadius; // cima = positivo
 
 				};
 
 				const resetJoystick = () => {
 
-					joystickInput.active = false;
-					joystickInput.pointerId = null;
-					joystickInput.x = 0;
-					joystickInput.y = 0;
-					ui.joystickZone.classList.remove( 'is-active' );
-					ui.joystickStick.style.transform = 'translate3d(0px, 0px, 0px)';
+					inputState.active = false;
+					inputState.pointerId = null;
+					inputState.x = 0;
+					inputState.y = 0;
+					zone.classList.remove( 'is-active' );
+					stick.style.transform = 'translate3d(0px, 0px, 0px)';
 
 				};
 
-				ui.joystickZone.addEventListener( 'pointerdown', ( event ) => {
+				zone.addEventListener( 'pointerdown', ( event ) => {
 
 					event.preventDefault();
 					event.stopPropagation();
-					if ( joystickInput.pointerId !== null ) return;
+					if ( inputState.pointerId !== null ) return;
 
-					joystickInput.active = true;
-					joystickInput.pointerId = event.pointerId;
-					ui.joystickZone.classList.add( 'is-active' );
-					ui.joystickZone.setPointerCapture( event.pointerId );
+					inputState.active = true;
+					inputState.pointerId = event.pointerId;
+					zone.classList.add( 'is-active' );
+					zone.setPointerCapture( event.pointerId );
 					updateStickFromPointer( event.clientX, event.clientY );
 
 				} );
 
-				ui.joystickZone.addEventListener( 'pointermove', ( event ) => {
+				zone.addEventListener( 'pointermove', ( event ) => {
 
-					if ( ! joystickInput.active || event.pointerId !== joystickInput.pointerId ) return;
+					if ( ! inputState.active || event.pointerId !== inputState.pointerId ) return;
 					event.preventDefault();
 					event.stopPropagation();
 					updateStickFromPointer( event.clientX, event.clientY );
@@ -2264,20 +2278,28 @@
 
 				const handlePointerEnd = ( event ) => {
 
-					if ( event.pointerId !== joystickInput.pointerId ) return;
+					if ( event.pointerId !== inputState.pointerId ) return;
 					event.stopPropagation();
-					if ( ui.joystickZone.hasPointerCapture( event.pointerId ) ) {
+					if ( zone.hasPointerCapture( event.pointerId ) ) {
 
-						ui.joystickZone.releasePointerCapture( event.pointerId );
+						zone.releasePointerCapture( event.pointerId );
 
 					}
 					resetJoystick();
 
 				};
 
-				ui.joystickZone.addEventListener( 'pointerup', handlePointerEnd );
-				ui.joystickZone.addEventListener( 'pointercancel', handlePointerEnd );
+				zone.addEventListener( 'pointerup', handlePointerEnd );
+				zone.addEventListener( 'pointercancel', handlePointerEnd );
 				window.addEventListener( 'blur', resetJoystick );
+
+			}
+
+			function setupJoystick() {
+
+				if ( ! ui ) return;
+				bindVirtualJoystick( ui.joystickZone, ui.joystickBase, ui.joystickStick, joystickInput );
+				bindVirtualJoystick( ui.cameraJoystickZone, ui.cameraJoystickBase, ui.cameraJoystickStick, cameraJoystickInput );
 
 			}
 
@@ -2414,7 +2436,7 @@
 					const angleDiff = getShortestAngleDiff( inputAngle, lastMovementInputAngle );
 					let holdLockedDirection = false;
 
-					if ( ! hasMovementReference || isOrbitDragging ) {
+					if ( ! hasMovementReference || isOrbitDragging || isCameraJoystickActive() ) {
 
 						syncMovementReference( inputAngle );
 
@@ -2732,7 +2754,42 @@
 
 			}
 
+			function isCameraJoystickActive() {
+
+				return cameraJoystickInput.active || Math.hypot( cameraJoystickInput.x, cameraJoystickInput.y ) > JOYSTICK_DEADZONE;
+
+			}
+
+			function updateCameraFromJoystick( delta ) {
+
+				const joyMagnitude = Math.hypot( cameraJoystickInput.x, cameraJoystickInput.y );
+				if ( joyMagnitude <= JOYSTICK_DEADZONE ) return;
+
+				const normalizedMag = Math.min( 1, ( joyMagnitude - JOYSTICK_DEADZONE ) / ( 1 - JOYSTICK_DEADZONE ) );
+				const scale = normalizedMag / joyMagnitude;
+				const inputX = cameraJoystickInput.x * scale;
+				const inputY = cameraJoystickInput.y * scale;
+
+				cameraOffset.copy( camera.position ).sub( controls.target );
+				const radius = Math.max( 0.001, cameraOffset.length() );
+				cameraSpherical.setFromVector3( cameraOffset );
+
+				cameraSpherical.theta -= inputX * CAMERA_JOYSTICK_YAW_SPEED * delta;
+				cameraSpherical.phi += inputY * CAMERA_JOYSTICK_PITCH_SPEED * delta;
+
+				const minPhi = controls.minPolarAngle;
+				const maxPhi = Math.min( controls.maxPolarAngle, Math.PI - 0.05 );
+				cameraSpherical.phi = THREE.MathUtils.clamp( cameraSpherical.phi, minPhi, maxPhi );
+				cameraSpherical.radius = radius;
+
+				cameraOffset.setFromSpherical( cameraSpherical );
+				camera.position.copy( controls.target ).add( cameraOffset );
+
+			}
+
 			function followAvatarWithCamera( delta ) {
+
+				if ( isCameraJoystickActive() ) return;
 
 				const effectiveHeight = getAvatarEffectiveHeight();
 				const targetPos = new THREE.Vector3(
@@ -2758,6 +2815,7 @@
 				const delta = Math.min( clock.getDelta(), 0.1 );
 
 				updateAvatarMovement( delta );
+				updateCameraFromJoystick( delta );
 				if ( avatarRoot.visible ) applyAvatarHeight( avatarHeight );
 				if ( avatarMixer ) avatarMixer.update( delta );
 
