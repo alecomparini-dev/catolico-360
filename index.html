@@ -235,6 +235,7 @@
 				findEdgeSlideTarget,
 				findNavPath,
 				findNearestPointOnNavMesh,
+				findTriangleAtXZ,
 			} from './floor-pathfinder.js';
 
 			// Cole aqui os pontos exportados quando quiser fixar o chão no código:
@@ -262,7 +263,7 @@
 
 			// Estado dos pontos demarcados
 			let pendingPoints = [];
-			let floorPolygonPoints = []; // vértices do contorno do polígono único (Vector3 no plano horizontal)
+			let floorPolygons = []; // polígonos demarcados no chão (cada item é um array de Vector3 no plano horizontal)
 			let floorNavMesh = null;
 			const FLOOR_HORIZONTAL_PLANE = new THREE.Plane( new THREE.Vector3( 0, 1, 0 ), 0 );
 			const FIRST_POINT_CLOSE_THRESHOLD = 14;
@@ -372,10 +373,29 @@
 				setupUi();
 				setupEvents();
 
-				if ( PREDEFINED_FLOOR_POINTS.length >= 3 ) {
+				if ( PREDEFINED_FLOOR_POINTS.length > 0 ) {
 
-					floorPolygonPoints = PREDEFINED_FLOOR_POINTS.map( ( p ) => p.clone() );
-					rebuildFloorGeometry( true );
+					if ( Array.isArray( PREDEFINED_FLOOR_POINTS[ 0 ] ) ) {
+
+						floorPolygons = PREDEFINED_FLOOR_POINTS
+							.filter( ( poly ) => Array.isArray( poly ) && poly.length >= 3 )
+							.map( ( poly ) => poly.map( ( p ) => p.clone() ) );
+
+					} else if ( PREDEFINED_FLOOR_POINTS.length >= 3 ) {
+
+						floorPolygons = [ PREDEFINED_FLOOR_POINTS.map( ( p ) => p.clone() ) ];
+
+					}
+
+					if ( floorPolygons.length > 0 ) {
+
+						rebuildFloorGeometry( true );
+
+					} else {
+
+						updateUiStatus();
+
+					}
 
 				} else {
 
@@ -607,7 +627,7 @@
 					avatarRoot.add( avatarModel );
 					applyAvatarHeight( avatarHeight );
 
-					if ( floorPolygonPoints.length >= 3 && avatarRoot.position.lengthSq() === 0 ) {
+					if ( floorPolygons.length > 0 && avatarRoot.position.lengthSq() === 0 ) {
 
 						placeAvatarOnFloor();
 
@@ -815,7 +835,7 @@
 
 			function projectClickToFloorPlane( ray ) {
 
-				if ( pendingPoints.length === 0 ) {
+				if ( pendingPoints.length === 0 && floorPolygons.length === 0 ) {
 
 					const hits = raycaster.intersectObject( sphereMesh, false );
 					if ( hits.length === 0 ) return null;
@@ -823,7 +843,9 @@
 
 				}
 
-				const floorY = pendingPoints[ 0 ].y;
+				const floorY = pendingPoints.length > 0
+					? pendingPoints[ 0 ].y
+					: floorPolygons[ 0 ][ 0 ].y;
 				FLOOR_HORIZONTAL_PLANE.constant = - floorY;
 
 				const target = new THREE.Vector3();
@@ -851,11 +873,14 @@
 
 				if ( pendingPoints.length < 3 ) return;
 
-				const floorY = pendingPoints[ 0 ].y;
-				floorPolygonPoints = pendingPoints.map( ( p ) => new THREE.Vector3( p.x, floorY, p.z ) );
+				const floorY = floorPolygons.length > 0
+					? floorPolygons[ 0 ][ 0 ].y
+					: pendingPoints[ 0 ].y;
+				const newPolygon = pendingPoints.map( ( p ) => new THREE.Vector3( p.x, floorY, p.z ) );
+				floorPolygons.push( newPolygon );
 				pendingPoints = [];
 				clearPendingVisuals();
-				rebuildFloorGeometry( true );
+				rebuildFloorGeometry( floorPolygons.length === 1 );
 
 			}
 
@@ -876,21 +901,26 @@
 
 				}
 
-				if ( floorPolygonPoints.length >= 3 ) {
+				if ( floorPolygons.length > 0 ) {
 
-					const floorY = floorPolygonPoints[ 0 ].y;
-					const shape = new THREE.Shape();
-					shape.moveTo( floorPolygonPoints[ 0 ].x, - floorPolygonPoints[ 0 ].z );
+					const floorY = floorPolygons[ 0 ][ 0 ].y;
+					const shapes = floorPolygons.map( ( polygon ) => {
 
-					for ( let i = 1; i < floorPolygonPoints.length; i ++ ) {
+						const shape = new THREE.Shape();
+						shape.moveTo( polygon[ 0 ].x, - polygon[ 0 ].z );
 
-						shape.lineTo( floorPolygonPoints[ i ].x, - floorPolygonPoints[ i ].z );
+						for ( let i = 1; i < polygon.length; i ++ ) {
 
-					}
+							shape.lineTo( polygon[ i ].x, - polygon[ i ].z );
 
-					shape.closePath();
+						}
 
-					floorGeometry = new THREE.ShapeGeometry( shape );
+						shape.closePath();
+						return shape;
+
+					} );
+
+					floorGeometry = new THREE.ShapeGeometry( shapes );
 					floorGeometry.rotateX( - Math.PI / 2 );
 					floorGeometry.translate( 0, floorY, 0 );
 					floorGeometry.computeVertexNormals();
@@ -946,11 +976,12 @@
 
 			function placeAvatarOnFloor() {
 
-				if ( floorPolygonPoints.length < 3 ) return;
+				if ( floorPolygons.length === 0 ) return;
 
+				const firstPolygon = floorPolygons[ 0 ];
 				const center = new THREE.Vector3();
-				for ( const p of floorPolygonPoints ) center.add( p );
-				center.divideScalar( floorPolygonPoints.length );
+				for ( const p of firstPolygon ) center.add( p );
+				center.divideScalar( firstPolygon.length );
 
 				let hit = findFloorHitAtXZ( center.x, center.z );
 
@@ -1058,7 +1089,7 @@
 
 			function findFloorHitAtXZ( x, z ) {
 
-				if ( floorPolygonPoints.length < 3 ) return null;
+				if ( floorPolygons.length === 0 ) return null;
 
 				// Garante interseção mesmo se "Mostrar preenchimento amarelo" estiver desmarcado
 				const wasVisible = floorMesh.visible;
@@ -1076,13 +1107,20 @@
 				if ( ! ui ) return;
 
 				let text = '';
-				if ( floorPolygonPoints.length >= 3 ) {
+				if ( floorPolygons.length > 0 ) {
 
-					text += `// Polígono único (${ floorPolygonPoints.length } vértices)\n`;
-					for ( let i = 0; i < floorPolygonPoints.length; i ++ ) {
+					for ( let polyIdx = 0; polyIdx < floorPolygons.length; polyIdx ++ ) {
 
-						const p = floorPolygonPoints[ i ];
-						text += `new THREE.Vector3(${ p.x }, ${ p.y }, ${ p.z }),\n`;
+						const polygon = floorPolygons[ polyIdx ];
+						text += `// Polígono ${ polyIdx + 1 } (${ polygon.length } vértices)\n[\n`;
+						for ( let i = 0; i < polygon.length; i ++ ) {
+
+							const p = polygon[ i ];
+							text += `\tnew THREE.Vector3(${ p.x }, ${ p.y }, ${ p.z }),\n`;
+
+						}
+
+						text += '],\n';
 
 					}
 
@@ -1118,6 +1156,38 @@
 
 			}
 
+			function parsePolygonsFromText( raw ) {
+
+				const polygons = [];
+				const groupRegex = /\[([^\[\]]+)\]/g;
+				let groupMatch;
+
+				while ( ( groupMatch = groupRegex.exec( raw ) ) !== null ) {
+
+					const pts = parsePointsFromText( groupMatch[ 1 ] );
+					if ( pts.length >= 3 ) {
+
+						polygons.push( pts );
+
+					}
+
+				}
+
+				if ( polygons.length === 0 ) {
+
+					const flatPts = parsePointsFromText( raw );
+					if ( flatPts.length >= 3 ) {
+
+						polygons.push( flatPts );
+
+					}
+
+				}
+
+				return polygons;
+
+			}
+
 			function updateUiStatus() {
 
 				if ( ! ui ) return;
@@ -1128,8 +1198,9 @@
 						? Math.floor( floorGeometry.attributes.position.count / 3 )
 						: 0 );
 
-				const floorSummary = floorPolygonPoints.length >= 3
-					? `${ floorPolygonPoints.length } vértices (${ triCount } triângulos)`
+				const totalVertices = floorPolygons.reduce( ( sum, poly ) => sum + poly.length, 0 );
+				const floorSummary = floorPolygons.length > 0
+					? `${ floorPolygons.length } ${ floorPolygons.length === 1 ? 'forma' : 'formas' }, ${ totalVertices } vértices (${ triCount } triângulos)`
 					: 'não gerado';
 
 				ui.markingStatus.textContent = `Pontos pendentes: ${ pendingPoints.length } | Chão: ${ floorSummary }`;
@@ -1500,13 +1571,17 @@
 				if ( horizDir.lengthSq() < 1e-6 ) return 280;
 				horizDir.normalize();
 
-				if ( floorPolygonPoints.length >= 3 ) {
+				if ( floorPolygons.length > 0 ) {
 
 					let maxProj = 0;
-					for ( const p of floorPolygonPoints ) {
+					for ( const poly of floorPolygons ) {
 
-						const proj = p.x * horizDir.x + p.z * horizDir.z;
-						if ( proj > maxProj ) maxProj = proj;
+						for ( const p of poly ) {
+
+							const proj = p.x * horizDir.x + p.z * horizDir.z;
+							if ( proj > maxProj ) maxProj = proj;
+
+						}
 
 					}
 
@@ -1545,7 +1620,7 @@
 
 				rebuildMirrorGeometry();
 
-				if ( interactionMode === 'mirror' && floorPolygonPoints.length >= 3 ) {
+				if ( interactionMode === 'mirror' && floorPolygons.length > 0 ) {
 
 					interactionMode = 'walk';
 
@@ -1694,7 +1769,7 @@
 
 				} else if ( interactionMode === 'walk' ) {
 
-					if ( floorPolygonPoints.length < 3 || ! floorNavMesh ) return;
+					if ( floorPolygons.length === 0 || ! floorNavMesh ) return;
 
 					const wasVisible = floorMesh.visible;
 					floorMesh.visible = true;
@@ -2004,7 +2079,7 @@
 				ui.clearFloorBtn.addEventListener( 'click', () => {
 
 					pendingPoints = [];
-					floorPolygonPoints = [];
+					floorPolygons = [];
 					clearPendingVisuals();
 					rebuildFloorGeometry( false );
 
@@ -2012,7 +2087,7 @@
 
 				ui.toggleFill.addEventListener( 'change', ( e ) => {
 
-					if ( floorPolygonPoints.length >= 3 ) {
+					if ( floorPolygons.length > 0 ) {
 
 						floorMesh.visible = e.target.checked;
 
@@ -2032,7 +2107,7 @@
 
 				ui.toggleAvatar.addEventListener( 'change', ( e ) => {
 
-					if ( floorPolygonPoints.length >= 3 ) {
+					if ( floorPolygons.length > 0 ) {
 
 						avatarRoot.visible = e.target.checked;
 
@@ -2102,11 +2177,13 @@
 
 				ui.applyPointsBtn.addEventListener( 'click', () => {
 
-					const parsed = parsePointsFromText( ui.pointsOutput.value );
-					if ( parsed.length < 3 ) return;
+					const parsedPolygons = parsePolygonsFromText( ui.pointsOutput.value );
+					if ( parsedPolygons.length === 0 ) return;
 
-					const floorY = parsed[ 0 ].y;
-					floorPolygonPoints = parsed.map( ( p ) => new THREE.Vector3( p.x, floorY, p.z ) );
+					const floorY = parsedPolygons[ 0 ][ 0 ].y;
+					floorPolygons = parsedPolygons.map( ( poly ) =>
+						poly.map( ( p ) => new THREE.Vector3( p.x, floorY, p.z ) )
+					);
 					pendingPoints = [];
 					clearPendingVisuals();
 					rebuildFloorGeometry( true );
@@ -2285,7 +2362,7 @@
 
 			function updateAvatarMovement( delta ) {
 
-				if ( ! avatarRoot.visible || floorPolygonPoints.length < 3 ) {
+				if ( ! avatarRoot.visible || floorPolygons.length === 0 ) {
 
 					setAvatarAnimation( 'Idle' );
 					return;
@@ -2464,9 +2541,10 @@
 							if ( ! hit && floorNavMesh ) {
 
 								const nearest = findNearestPointOnNavMesh( floorNavMesh, candX, candZ );
-								if ( nearest && nearest.distSq <= 1.0 ) {
+								const maxBridgeDist = ( floorNavMesh.maxGapDistance || 24 ) * 0.6;
+								if ( nearest && nearest.distSq <= maxBridgeDist * maxBridgeDist ) {
 
-									hit = { point: new THREE.Vector3( nearest.x, floorNavMesh.floorY, nearest.z ) };
+									hit = { point: new THREE.Vector3( candX, floorNavMesh.floorY, candZ ) };
 
 								}
 
@@ -2536,8 +2614,26 @@
 				const nextX = curX + moveVector.x * step;
 				const nextZ = curZ + moveVector.z * step;
 
-				// Só move se o ponto continuar em cima da geometria demarcada (com deslize na borda)
+				// Só move se o ponto continuar em cima da geometria demarcada (com ponte para pequenas frestas e deslize na borda)
 				let hit = findFloorHitAtXZ( nextX, nextZ );
+
+				if ( ! hit && floorNavMesh && floorNavMesh.maxGapDistance > 0 ) {
+
+					const probeStep = 4;
+					for ( let d = step + probeStep; d <= step + floorNavMesh.maxGapDistance; d += probeStep ) {
+
+						const probeX = curX + moveVector.x * d;
+						const probeZ = curZ + moveVector.z * d;
+						if ( findTriangleAtXZ( floorNavMesh, probeX, probeZ, 1e-2 ) ) {
+
+							hit = { point: new THREE.Vector3( nextX, floorNavMesh.floorY, nextZ ) };
+							break;
+
+						}
+
+					}
+
+				}
 
 				if ( ! hit && floorNavMesh ) {
 

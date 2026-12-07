@@ -100,6 +100,85 @@ function closestPointOnTriangle2D( px, pz, a, b, c ) {
 
 }
 
+function closestPointsBetweenSegments2D( a1, b1, a2, b2 ) {
+
+	if ( segmentsProperlyIntersect2D( a1, b1, a2, b2 ) ) {
+
+		const mid = {
+			x: ( a1.x + b1.x + a2.x + b2.x ) * 0.25,
+			z: ( a1.z + b1.z + a2.z + b2.z ) * 0.25,
+		};
+		return { p1: mid, p2: mid, distSq: 0 };
+
+	}
+
+	const c1FromA2 = closestPointOnSegment2D( a2.x, a2.z, a1.x, a1.z, b1.x, b1.z );
+	const c1FromB2 = closestPointOnSegment2D( b2.x, b2.z, a1.x, a1.z, b1.x, b1.z );
+	const c2FromA1 = closestPointOnSegment2D( a1.x, a1.z, a2.x, a2.z, b2.x, b2.z );
+	const c2FromB1 = closestPointOnSegment2D( b1.x, b1.z, a2.x, a2.z, b2.x, b2.z );
+
+	const pairs = [
+		{ p1: a1, p2: c2FromA1, distSq: distSq2D( a1, c2FromA1 ) },
+		{ p1: b1, p2: c2FromB1, distSq: distSq2D( b1, c2FromB1 ) },
+		{ p1: c1FromA2, p2: a2, distSq: distSq2D( c1FromA2, a2 ) },
+		{ p1: c1FromB2, p2: b2, distSq: distSq2D( c1FromB2, b2 ) },
+	];
+
+	let best = pairs[ 0 ];
+	for ( let i = 1; i < pairs.length; i ++ ) {
+
+		if ( pairs[ i ].distSq < best.distSq ) {
+
+			best = pairs[ i ];
+
+		}
+
+	}
+
+	return best;
+
+}
+
+function computeBridgePortal( e1, e2 ) {
+
+	const dx = e1.b.x - e1.a.x;
+	const dz = e1.b.z - e1.a.z;
+	const len1 = Math.hypot( dx, dz );
+
+	if ( len1 > 1e-4 ) {
+
+		const ux = dx / len1;
+		const uz = dz / len1;
+		const projA = ( e2.a.x - e1.a.x ) * ux + ( e2.a.z - e1.a.z ) * uz;
+		const projB = ( e2.b.x - e1.a.x ) * ux + ( e2.b.z - e1.a.z ) * uz;
+		const tMin = Math.max( 0, Math.min( projA, projB ) );
+		const tMax = Math.min( len1, Math.max( projA, projB ) );
+
+		if ( tMax - tMin > 1e-2 ) {
+
+			const p1A = { x: e1.a.x + ux * tMin, z: e1.a.z + uz * tMin };
+			const p1B = { x: e1.a.x + ux * tMax, z: e1.a.z + uz * tMax };
+			const p2A = closestPointOnSegment2D( p1A.x, p1A.z, e2.a.x, e2.a.z, e2.b.x, e2.b.z );
+			const p2B = closestPointOnSegment2D( p1B.x, p1B.z, e2.a.x, e2.a.z, e2.b.x, e2.b.z );
+
+			return {
+				qA: { x: ( p1A.x + p2A.x ) * 0.5, z: ( p1A.z + p2A.z ) * 0.5 },
+				qB: { x: ( p1B.x + p2B.x ) * 0.5, z: ( p1B.z + p2B.z ) * 0.5 },
+			};
+
+		}
+
+	}
+
+	const closest = closestPointsBetweenSegments2D( e1.a, e1.b, e2.a, e2.b );
+	const mid = {
+		x: ( closest.p1.x + closest.p2.x ) * 0.5,
+		z: ( closest.p1.z + closest.p2.z ) * 0.5,
+	};
+	return { qA: mid, qB: mid };
+
+}
+
 function segmentsProperlyIntersect2D( a, b, c, d ) {
 
 	const d1 = triArea2( c, d, a );
@@ -126,7 +205,9 @@ function segmentsProperlyIntersect2D( a, b, c, d ) {
  * @param {number} [floorY=0] Horizontal plane Y coordinate.
  * @returns {object} NavMesh structure with vertices, triangles, faceToTri map, and boundaryEdges.
  */
-export function buildNavMeshFromGeometryData( positions, indices, floorY = 0 ) {
+export function buildNavMeshFromGeometryData( positions, indices, floorY = 0, options = {} ) {
+
+	const { maxGapDistance = 24 } = options;
 
 	const vertices = [];
 	const vertexKeyToId = new Map();
@@ -225,8 +306,8 @@ export function buildNavMeshFromGeometryData( positions, indices, floorY = 0 ) {
 
 		if ( list.length === 1 ) {
 
-			const { a, b } = list[ 0 ];
-			boundaryEdges.push( { a: vertices[ a ], b: vertices[ b ] } );
+			const { triId, a, b } = list[ 0 ];
+			boundaryEdges.push( { triId, a: vertices[ a ], b: vertices[ b ] } );
 			continue;
 
 		}
@@ -266,8 +347,55 @@ export function buildNavMeshFromGeometryData( positions, indices, floorY = 0 ) {
 
 	}
 
+	if ( maxGapDistance > 0 && boundaryEdges.length > 1 ) {
+
+		const maxGapSq = maxGapDistance * maxGapDistance;
+		for ( let i = 0; i < boundaryEdges.length; i ++ ) {
+
+			const e1 = boundaryEdges[ i ];
+			for ( let j = i + 1; j < boundaryEdges.length; j ++ ) {
+
+				const e2 = boundaryEdges[ j ];
+				if ( e1.triId === e2.triId ) continue;
+
+				const t1 = triangles[ e1.triId ];
+				const t2 = triangles[ e2.triId ];
+				if ( t1.neighbors.some( ( n ) => n.neighborId === t2.id ) ) continue;
+
+				const closest = closestPointsBetweenSegments2D( e1.a, e1.b, e2.a, e2.b );
+				if ( closest.distSq > maxGapSq ) continue;
+
+				const { qA, qB } = computeBridgePortal( e1, e2 );
+
+				if ( triArea2( t1.centroid, qA, qB ) >= 0 ) {
+
+					t1.neighbors.push( { neighborId: t2.id, left: qA, right: qB, isBridge: true } );
+
+				} else {
+
+					t1.neighbors.push( { neighborId: t2.id, left: qB, right: qA, isBridge: true } );
+
+				}
+
+				if ( triArea2( t2.centroid, qA, qB ) >= 0 ) {
+
+					t2.neighbors.push( { neighborId: t1.id, left: qA, right: qB, isBridge: true } );
+
+				} else {
+
+					t2.neighbors.push( { neighborId: t1.id, left: qB, right: qA, isBridge: true } );
+
+				}
+
+			}
+
+		}
+
+	}
+
 	return {
 		floorY,
+		maxGapDistance,
 		vertices,
 		triangles,
 		faceToTri,
