@@ -139,7 +139,30 @@ function closestPointsBetweenSegments2D( a1, b1, a2, b2 ) {
 
 }
 
-function computeBridgePortal( e1, e2 ) {
+function getEdgeOutwardNormal2D( edge, triCentroid ) {
+
+	const dx = edge.b.x - edge.a.x;
+	const dz = edge.b.z - edge.a.z;
+	const len = Math.hypot( dx, dz );
+	if ( len < 1e-6 ) return null;
+
+	let nx = - dz / len;
+	let nz = dx / len;
+	const midX = ( edge.a.x + edge.b.x ) * 0.5;
+	const midZ = ( edge.a.z + edge.b.z ) * 0.5;
+
+	if ( nx * ( midX - triCentroid.x ) + nz * ( midZ - triCentroid.z ) < 0 ) {
+
+		nx = - nx;
+		nz = - nz;
+
+	}
+
+	return { x: nx, z: nz };
+
+}
+
+function computeBridgePortal( e1, e2, t1, t2 ) {
 
 	const dx1 = e1.b.x - e1.a.x;
 	const dz1 = e1.b.z - e1.a.z;
@@ -151,13 +174,13 @@ function computeBridgePortal( e1, e2 ) {
 
 	if ( len1 < 1e-4 || len2 < 1e-4 ) return null;
 
+	// Exige normais externas opostas (as duas bordas se enfrentando através da fresta)
+	const n1 = getEdgeOutwardNormal2D( e1, t1.centroid );
+	const n2 = getEdgeOutwardNormal2D( e2, t2.centroid );
+	if ( ! n1 || ! n2 || ( n1.x * n2.x + n1.z * n2.z ) > - 0.35 ) return null;
+
 	const u1x = dx1 / len1;
 	const u1z = dz1 / len1;
-	const u2x = dx2 / len2;
-	const u2z = dz2 / len2;
-
-	// Exige que as bordas sejam aproximadamente paralelas/opostas (evita pontes em quinas perpendiculares)
-	if ( Math.abs( u1x * u2x + u1z * u2z ) < 0.35 ) return null;
 
 	const projA = ( e2.a.x - e1.a.x ) * u1x + ( e2.a.z - e1.a.z ) * u1z;
 	const projB = ( e2.b.x - e1.a.x ) * u1x + ( e2.b.z - e1.a.z ) * u1z;
@@ -348,6 +371,8 @@ export function buildNavMeshFromGeometryData( positions, indices, floorY = 0, op
 
 	}
 
+	const bridges = [];
+
 	if ( maxGapDistance > 0 && boundaryEdges.length > 1 ) {
 
 		const maxGapSq = maxGapDistance * maxGapDistance;
@@ -366,10 +391,11 @@ export function buildNavMeshFromGeometryData( positions, indices, floorY = 0, op
 				const closest = closestPointsBetweenSegments2D( e1.a, e1.b, e2.a, e2.b );
 				if ( closest.distSq > maxGapSq ) continue;
 
-				const portal = computeBridgePortal( e1, e2 );
+				const portal = computeBridgePortal( e1, e2, t1, t2 );
 				if ( ! portal ) continue;
 
 				const { qA, qB } = portal;
+				bridges.push( { left: qA, right: qB } );
 
 				if ( triArea2( t1.centroid, qA, qB ) >= 0 ) {
 
@@ -404,6 +430,7 @@ export function buildNavMeshFromGeometryData( positions, indices, floorY = 0, op
 		triangles,
 		faceToTri,
 		boundaryEdges,
+		bridges,
 	};
 
 }
@@ -799,6 +826,92 @@ function applyCornerInset( navMesh, startPt, rawWaypoints, cornerInset ) {
 
 }
 
+function isPointInsideUnifiedNavMesh( navMesh, x, z ) {
+
+	if ( findTriangleAtXZ( navMesh, x, z, 1e-2 ) ) return true;
+
+	if ( ! navMesh.bridges || navMesh.bridges.length === 0 ) return false;
+
+	const maxBridgeDist = ( navMesh.maxGapDistance || 24 ) * 0.6;
+	const maxBridgeDistSq = maxBridgeDist * maxBridgeDist;
+
+	for ( const bridge of navMesh.bridges ) {
+
+		const closest = closestPointOnSegment2D(
+			x,
+			z,
+			bridge.left.x,
+			bridge.left.z,
+			bridge.right.x,
+			bridge.right.z
+		);
+		if ( distSq2D( { x, z }, closest ) <= maxBridgeDistSq ) {
+
+			return true;
+
+		}
+
+	}
+
+	return false;
+
+}
+
+function isSegmentWalkableUnified( navMesh, a, b ) {
+
+	const dist = dist2D( a, b );
+	if ( dist < 1e-4 ) return true;
+
+	const steps = Math.max( 8, Math.ceil( dist / 3 ) );
+	for ( let i = 1; i < steps; i ++ ) {
+
+		const t = i / steps;
+		const sx = a.x + ( b.x - a.x ) * t;
+		const sz = a.z + ( b.z - a.z ) * t;
+		if ( ! isPointInsideUnifiedNavMesh( navMesh, sx, sz ) ) {
+
+			return false;
+
+		}
+
+	}
+
+	return true;
+
+}
+
+function shortcutWaypointsWithUnifiedLoS( navMesh, startPt, waypoints ) {
+
+	if ( waypoints.length <= 1 ) return waypoints;
+
+	const simplified = [];
+	let current = startPt;
+	let i = 0;
+
+	while ( i < waypoints.length ) {
+
+		let furthest = i;
+		for ( let j = waypoints.length - 1; j > i; j -- ) {
+
+			if ( isSegmentWalkableUnified( navMesh, current, waypoints[ j ] ) ) {
+
+				furthest = j;
+				break;
+
+			}
+
+		}
+
+		simplified.push( waypoints[ furthest ] );
+		current = waypoints[ furthest ];
+		i = furthest + 1;
+
+	}
+
+	return simplified;
+
+}
+
 /**
  * Computes the shortest walkable path inside the NavMesh from startPos to goalPos.
  *
@@ -859,6 +972,12 @@ export function findNavPath( navMesh, startPos, goalPos, options = {} ) {
 
 	}
 
+	if ( isSegmentWalkableUnified( navMesh, startPt, goalPt ) ) {
+
+		return [ { x: goalPt.x, y: navMesh.floorY, z: goalPt.z } ];
+
+	}
+
 	if ( startInfo.tri.id === goalTri.id ) {
 
 		return [ { x: goalPt.x, y: navMesh.floorY, z: goalPt.z } ];
@@ -869,7 +988,8 @@ export function findNavPath( navMesh, startPos, goalPos, options = {} ) {
 	if ( ! channelLinks ) return null;
 
 	const rawWaypoints = funnelStringPull( startPt, goalPt, channelLinks );
-	const finalWaypoints = applyCornerInset( navMesh, startPt, rawWaypoints, cornerInset );
+	const insetWaypoints = applyCornerInset( navMesh, startPt, rawWaypoints, cornerInset );
+	const finalWaypoints = shortcutWaypointsWithUnifiedLoS( navMesh, startPt, insetWaypoints );
 
 	return finalWaypoints.map( ( pt ) => ( {
 		x: pt.x,
