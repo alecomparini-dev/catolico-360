@@ -61,9 +61,9 @@
 				<div class="control-row">
 					<label for="fov-slider">
 						<span>Zoom / FOV (°)</span>
-						<strong id="fov-value">50°</strong>
+						<strong id="fov-value">75°</strong>
 					</label>
-					<input id="fov-slider" type="range" min="20" max="100" step="1" value="70">
+					<input id="fov-slider" type="range" min="20" max="100" step="1" value="45">
 				</div>
 			</div>
 
@@ -85,9 +85,9 @@
 				<div class="control-row">
 					<label for="avatar-height-slider">
 						<span>Altura do avatar</span>
-						<strong id="avatar-height-value">90</strong>
+						<strong id="avatar-height-value">200</strong>
 					</label>
-					<input id="avatar-height-slider" type="range" min="15" max="250" step="5" value="90">
+					<input id="avatar-height-slider" type="range" min="15" max="250" step="5" value="200">
 				</div>
 
 				<div class="control-row">
@@ -101,17 +101,17 @@
 				<div class="control-row">
 					<label for="avatar-speed-slider">
 						<span>Velocidade de caminhada</span>
-						<strong id="avatar-speed-value">120</strong>
+						<strong id="avatar-speed-value">160</strong>
 					</label>
-					<input id="avatar-speed-slider" type="range" min="20" max="300" step="10" value="120">
+					<input id="avatar-speed-slider" type="range" min="20" max="300" step="10" value="160">
 				</div>
 
 				<div class="control-row">
 					<label for="camera-follow-height-slider">
 						<span>Foco vertical da câmera (%)</span>
-						<strong id="camera-follow-height-value">85%</strong>
+						<strong id="camera-follow-height-value">80%</strong>
 					</label>
-					<input id="camera-follow-height-slider" type="range" min="0" max="100" step="5" value="85">
+					<input id="camera-follow-height-slider" type="range" min="0" max="100" step="5" value="80">
 				</div>
 
 				<div id="robot-controls" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.2);">
@@ -246,6 +246,7 @@
 			const DRAG_THRESHOLD = 0.005;
 			const MIN_FOV = 20;
 			const MAX_FOV = 100;
+			const DEFAULT_FOV = 75;
 
 			let camera, controls, renderer, scene;
 			let sphereMesh;
@@ -278,10 +279,10 @@
 			let avatarModel = null;
 			let avatarNaturalHeight = 1;
 			let avatarNaturalMinY = 0;
-			let avatarHeight = 90;
+			let avatarHeight = 200;
 			let avatarPerspectiveCompPct = 50;
-			let walkSpeed = 120;
-			let cameraFollowHeightPct = 85;
+			let walkSpeed = 160;
+			let cameraFollowHeightPct = 80;
 			let avatarMixer = null;
 			let idleAction = null;
 			let walkAction = null;
@@ -348,7 +349,7 @@
 				scene = new THREE.Scene();
 
 				// Câmera e esfera idênticas ao Scene360Builder do exemplo
-				camera = new THREE.PerspectiveCamera( 50, window.innerWidth / window.innerHeight, 1, 20000 );
+				camera = new THREE.PerspectiveCamera( DEFAULT_FOV, window.innerWidth / window.innerHeight, 1, 20000 );
 				camera.position.set( 1, 0.6, - 1.2 );
 
 				controls = new OrbitControls( camera, renderer.domElement );
