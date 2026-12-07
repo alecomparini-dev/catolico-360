@@ -85,9 +85,9 @@
 				<div class="control-row">
 					<label for="avatar-height-slider">
 						<span>Altura do avatar</span>
-						<strong id="avatar-height-value">200</strong>
+						<strong id="avatar-height-value">175</strong>
 					</label>
-					<input id="avatar-height-slider" type="range" min="15" max="250" step="5" value="200">
+					<input id="avatar-height-slider" type="range" min="15" max="250" step="5" value="175">
 				</div>
 
 				<div class="control-row">
@@ -243,10 +243,11 @@
 
 			const SPHERE_RADIUS = 500;
 			const FLOOR_INSET_SCALE = 0.995;
+			const DEFAULT_FLOOR_Y = -175;
 			const MAX_FLOOR_RADIUS = 10000;
 			const DRAG_THRESHOLD = 0.005;
 			const MIN_FOV = 20;
-			const MAX_FOV = 100;
+			const MAX_FOV = 90;
 			const DEFAULT_FOV = 75;
 
 			let camera, controls, renderer, scene;
@@ -280,7 +281,7 @@
 			let avatarModel = null;
 			let avatarNaturalHeight = 1;
 			let avatarNaturalMinY = 0;
-			let avatarHeight = 200;
+			let avatarHeight = 175;
 			let avatarPerspectiveCompPct = 50;
 			let walkSpeed = 160;
 			let cameraFollowHeightPct = 80;
@@ -835,17 +836,9 @@
 
 			function projectClickToFloorPlane( ray ) {
 
-				if ( pendingPoints.length === 0 && floorPolygons.length === 0 ) {
-
-					const hits = raycaster.intersectObject( sphereMesh, false );
-					if ( hits.length === 0 ) return null;
-					return hits[ 0 ].point.clone().multiplyScalar( FLOOR_INSET_SCALE );
-
-				}
-
 				const floorY = pendingPoints.length > 0
 					? pendingPoints[ 0 ].y
-					: floorPolygons[ 0 ][ 0 ].y;
+					: ( floorPolygons.length > 0 ? floorPolygons[ 0 ][ 0 ].y : DEFAULT_FLOOR_Y );
 				FLOOR_HORIZONTAL_PLANE.constant = - floorY;
 
 				const target = new THREE.Vector3();
