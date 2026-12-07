@@ -802,15 +802,21 @@ function applyCornerInset( navMesh, startPt, rawWaypoints, cornerInset ) {
 		const ux = bx / bLen;
 		const uz = bz / bLen;
 
-		const tryOffsets = [ cornerInset, cornerInset * 0.5, 0.5 ];
+		const tryOffsets = [
+			cornerInset,
+			cornerInset * 0.7,
+			cornerInset * 0.45,
+			cornerInset * 0.25,
+			2.0,
+		];
 		for ( const offset of tryOffsets ) {
 
 			if ( offset <= 0 ) continue;
 			const cand = { x: curr.x + ux * offset, z: curr.z + uz * offset };
 			if (
 				findTriangleAtXZ( navMesh, cand.x, cand.z, 1e-4 ) &&
-				isSegmentInsideNavMesh( navMesh, prev, cand ) &&
-				isSegmentInsideNavMesh( navMesh, cand, next )
+				isSegmentWalkableUnified( navMesh, prev, cand ) &&
+				isSegmentWalkableUnified( navMesh, cand, next )
 			) {
 
 				adjusted[ i ] = cand;
@@ -988,8 +994,8 @@ export function findNavPath( navMesh, startPos, goalPos, options = {} ) {
 	if ( ! channelLinks ) return null;
 
 	const rawWaypoints = funnelStringPull( startPt, goalPt, channelLinks );
-	const insetWaypoints = applyCornerInset( navMesh, startPt, rawWaypoints, cornerInset );
-	const finalWaypoints = shortcutWaypointsWithUnifiedLoS( navMesh, startPt, insetWaypoints );
+	const simplifiedWaypoints = shortcutWaypointsWithUnifiedLoS( navMesh, startPt, rawWaypoints );
+	const finalWaypoints = applyCornerInset( navMesh, startPt, simplifiedWaypoints, cornerInset );
 
 	return finalWaypoints.map( ( pt ) => ( {
 		x: pt.x,
