@@ -216,9 +216,8 @@ body {
 	line-height: 1.35;
 }
 
-#joystick-zone {
+.joystick-zone {
 	position: fixed;
-	left: 20px;
 	bottom: 20px;
 	width: 124px;
 	height: 124px;
@@ -231,7 +230,15 @@ body {
 	-webkit-user-select: none;
 }
 
-#joystick-base {
+#joystick-zone {
+	left: 20px;
+}
+
+#camera-joystick-zone {
+	right: 20px;
+}
+
+.joystick-base {
 	position: relative;
 	width: 112px;
 	height: 112px;
@@ -247,12 +254,12 @@ body {
 	transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-#joystick-zone.is-active #joystick-base {
+.joystick-zone.is-active .joystick-base {
 	border-color: rgba(255, 230, 0, 0.78);
 	background: rgba(12, 16, 22, 0.65);
 }
 
-#joystick-stick {
+.joystick-stick {
 	width: 46px;
 	height: 46px;
 	border-radius: 50%;
@@ -263,7 +270,7 @@ body {
 	will-change: transform;
 }
 
-#joystick-zone.is-active #joystick-stick {
+.joystick-zone.is-active .joystick-stick {
 	background: radial-gradient(circle at 35% 35%, #fff799, #ffe600);
 	border-color: #ffffff;
 }
@@ -281,14 +288,21 @@ body {
 		max-width: 320px;
 	}
 
-	#joystick-zone {
-		left: 14px;
+	.joystick-zone {
 		bottom: 14px;
 		width: 116px;
 		height: 116px;
 	}
 
-	#joystick-base {
+	#joystick-zone {
+		left: 14px;
+	}
+
+	#camera-joystick-zone {
+		right: 14px;
+	}
+
+	.joystick-base {
 		width: 104px;
 		height: 104px;
 	}
