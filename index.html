@@ -243,7 +243,7 @@
 
 			const SPHERE_RADIUS = 500;
 			const FLOOR_INSET_SCALE = 0.995;
-			const DEFAULT_FLOOR_Y = -175;
+			const DEFAULT_FLOOR_Y = -150;
 			const MAX_FLOOR_RADIUS = 10000;
 			const DRAG_THRESHOLD = 0.005;
 			const MIN_FOV = 20;
@@ -1060,11 +1060,19 @@
 				walkPathLine.geometry = new THREE.BufferGeometry().setFromPoints( pts );
 				walkPathLine.visible = true;
 
-				const intermediateCount = Math.max( 0, walkPath.length - 1 );
-				if ( walkPathMarkersGroup && lastWalkMarkerCount !== intermediateCount ) {
+				let markerCount = 0;
+				for ( let i = 0; i < walkPath.length - 1; i ++ ) {
+
+					if ( ! walkPath[ i ].isCurve ) markerCount ++;
+
+				}
+
+				if ( walkPathMarkersGroup && lastWalkMarkerCount !== markerCount ) {
 
 					clearWalkPathMarkers();
-					for ( let i = 0; i < intermediateCount; i ++ ) {
+					for ( let i = 0; i < walkPath.length - 1; i ++ ) {
+
+						if ( walkPath[ i ].isCurve ) continue;
 
 						const dotGeo = new THREE.SphereGeometry( 1.8, 12, 12 );
 						const dotMat = new THREE.MeshBasicMaterial( { color: 0x00ffcc } );
@@ -1074,7 +1082,7 @@
 						walkPathMarkersGroup.add( dot );
 
 					}
-					lastWalkMarkerCount = intermediateCount;
+					lastWalkMarkerCount = markerCount;
 
 				}
 
@@ -1779,12 +1787,19 @@
 							{
 								goalFaceIndex: typeof hit.faceIndex === 'number' ? hit.faceIndex : - 1,
 								cornerInset: 18.0,
+								turnRadius: 48.0,
 							}
 						);
 
 						if ( path && path.length > 0 ) {
 
-							walkPath = path.map( ( p ) => new THREE.Vector3( p.x, p.y, p.z ) );
+							walkPath = path.map( ( p ) => {
+
+								const v = new THREE.Vector3( p.x, p.y, p.z );
+								v.isCurve = Boolean( p.isCurve );
+								return v;
+
+							} );
 							walkTarget = walkPath[ walkPath.length - 1 ].clone();
 							walkTargetRing.position.copy( walkTarget );
 							walkTargetRing.position.y += 1.5;
@@ -2573,7 +2588,7 @@
 						let diff = targetYaw - avatarRoot.rotation.y;
 						while ( diff > Math.PI ) diff -= Math.PI * 2;
 						while ( diff < - Math.PI ) diff += Math.PI * 2;
-						avatarRoot.rotation.y += diff * Math.min( 1, delta * 12 );
+						avatarRoot.rotation.y += diff * ( 1 - Math.exp( - 8 * delta ) );
 
 					}
 
@@ -2652,7 +2667,7 @@
 						let diff = targetYaw - avatarRoot.rotation.y;
 						while ( diff > Math.PI ) diff -= Math.PI * 2;
 						while ( diff < - Math.PI ) diff += Math.PI * 2;
-						avatarRoot.rotation.y += diff * Math.min( 1, delta * 12 );
+						avatarRoot.rotation.y += diff * ( 1 - Math.exp( - 8 * delta ) );
 
 					}
 

@@ -832,6 +832,133 @@ function applyCornerInset( navMesh, startPt, rawWaypoints, cornerInset ) {
 
 }
 
+/**
+ * Smooths sharp corners along a waypoint list using quadratic Bézier fillets
+ * validated against the unified walkable NavMesh.
+ */
+function smoothPathCorners( navMesh, startPt, waypoints, turnRadius ) {
+
+	if ( turnRadius <= 0 || waypoints.length <= 1 ) return waypoints;
+
+	const smoothed = [];
+	let prevAnchor = startPt;
+
+	for ( let i = 0; i < waypoints.length - 1; i ++ ) {
+
+		const curr = waypoints[ i ];
+		const next = waypoints[ i + 1 ];
+
+		const dPrev = dist2D( curr, prevAnchor );
+		const dNext = dist2D( curr, next );
+		if ( dPrev < 4 || dNext < 4 ) {
+
+			smoothed.push( { x: curr.x, z: curr.z } );
+			prevAnchor = curr;
+			continue;
+
+		}
+
+		const uxPrev = ( prevAnchor.x - curr.x ) / dPrev;
+		const uzPrev = ( prevAnchor.z - curr.z ) / dPrev;
+		const uxNext = ( next.x - curr.x ) / dNext;
+		const uzNext = ( next.z - curr.z ) / dNext;
+
+		// Skip nearly collinear segments (turn angle < ~10 degrees)
+		const dot = Math.max( - 1, Math.min( 1, uxPrev * uxNext + uzPrev * uzNext ) );
+		if ( dot < - 0.985 ) {
+
+			smoothed.push( { x: curr.x, z: curr.z } );
+			prevAnchor = curr;
+			continue;
+
+		}
+
+		const maxDist = Math.min( turnRadius, dPrev * 0.85, dNext * 0.45 );
+		if ( maxDist < 4 ) {
+
+			smoothed.push( { x: curr.x, z: curr.z } );
+			prevAnchor = curr;
+			continue;
+
+		}
+
+		let acceptedArc = null;
+		const scales = [ 1.0, 0.7, 0.45, 0.25 ];
+
+		for ( const scale of scales ) {
+
+			const d = maxDist * scale;
+			if ( d < 3 ) continue;
+
+			const pIn = { x: curr.x + uxPrev * d, z: curr.z + uzPrev * d };
+			const pOut = { x: curr.x + uxNext * d, z: curr.z + uzNext * d };
+			const segments = Math.max( 4, Math.min( 10, Math.ceil( d / 6 ) ) );
+
+			const arcPts = [];
+			let valid = true;
+
+			for ( let s = 0; s <= segments; s ++ ) {
+
+				const t = s / segments;
+				const inv = 1 - t;
+				const x = inv * inv * pIn.x + 2 * inv * t * curr.x + t * t * pOut.x;
+				const z = inv * inv * pIn.z + 2 * inv * t * curr.z + t * t * pOut.z;
+
+				if ( ! isPointInsideUnifiedNavMesh( navMesh, x, z ) ) {
+
+					valid = false;
+					break;
+
+				}
+
+				const pt = { x, z, isCurve: true };
+				if ( arcPts.length > 0 && ! isSegmentWalkableUnified( navMesh, arcPts[ arcPts.length - 1 ], pt ) ) {
+
+					valid = false;
+					break;
+
+				}
+
+				arcPts.push( pt );
+
+			}
+
+			if ( valid && isSegmentWalkableUnified( navMesh, prevAnchor, pIn ) ) {
+
+				acceptedArc = arcPts;
+				break;
+
+			}
+
+		}
+
+		if ( acceptedArc ) {
+
+			for ( const pt of acceptedArc ) {
+
+				smoothed.push( pt );
+
+			}
+			prevAnchor = acceptedArc[ acceptedArc.length - 1 ];
+
+		} else {
+
+			smoothed.push( { x: curr.x, z: curr.z } );
+			prevAnchor = curr;
+
+		}
+
+	}
+
+	smoothed.push( {
+		x: waypoints[ waypoints.length - 1 ].x,
+		z: waypoints[ waypoints.length - 1 ].z,
+	} );
+
+	return smoothed;
+
+}
+
 function isPointInsideUnifiedNavMesh( navMesh, x, z ) {
 
 	if ( findTriangleAtXZ( navMesh, x, z, 1e-2 ) ) return true;
@@ -931,7 +1058,7 @@ export function findNavPath( navMesh, startPos, goalPos, options = {} ) {
 
 	if ( ! navMesh || ! navMesh.triangles || navMesh.triangles.length === 0 ) return null;
 
-	const { goalFaceIndex = - 1, cornerInset = 2.0 } = options;
+	const { goalFaceIndex = - 1, cornerInset = 2.0, turnRadius = 48.0 } = options;
 
 	const startInside = findTriangleAtXZ( navMesh, startPos.x, startPos.z, 1e-2 );
 	const startInfo = startInside
@@ -995,12 +1122,14 @@ export function findNavPath( navMesh, startPos, goalPos, options = {} ) {
 
 	const rawWaypoints = funnelStringPull( startPt, goalPt, channelLinks );
 	const simplifiedWaypoints = shortcutWaypointsWithUnifiedLoS( navMesh, startPt, rawWaypoints );
-	const finalWaypoints = applyCornerInset( navMesh, startPt, simplifiedWaypoints, cornerInset );
+	const insetWaypoints = applyCornerInset( navMesh, startPt, simplifiedWaypoints, cornerInset );
+	const finalWaypoints = smoothPathCorners( navMesh, startPt, insetWaypoints, turnRadius );
 
 	return finalWaypoints.map( ( pt ) => ( {
 		x: pt.x,
 		y: navMesh.floorY,
 		z: pt.z,
+		isCurve: Boolean( pt.isCurve ),
 	} ) );
 
 }
