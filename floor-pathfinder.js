@@ -1052,3 +1052,4 @@ export function findEdgeSlideTarget( navMesh, curX, curZ, dx, dz ) {
 	return null;
 
 }
+
