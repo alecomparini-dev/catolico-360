@@ -61,9 +61,9 @@
 				<div class="control-row">
 					<label for="fov-slider">
 						<span>Zoom / FOV (°)</span>
-						<strong id="fov-value">75°</strong>
+						<strong id="fov-value">80°</strong>
 					</label>
-					<input id="fov-slider" type="range" min="20" max="100" step="1" value="45">
+					<input id="fov-slider" type="range" min="20" max="100" step="1" value="30">
 				</div>
 			</div>
 
@@ -93,25 +93,25 @@
 				<div class="control-row">
 					<label for="avatar-perspective-slider">
 						<span>Compensação de distância (%)</span>
-						<strong id="avatar-perspective-value">50%</strong>
+						<strong id="avatar-perspective-value">15%</strong>
 					</label>
-					<input id="avatar-perspective-slider" type="range" min="0" max="100" step="5" value="50">
+					<input id="avatar-perspective-slider" type="range" min="0" max="100" step="5" value="15">
 				</div>
 
 				<div class="control-row">
 					<label for="avatar-speed-slider">
 						<span>Velocidade de caminhada</span>
-						<strong id="avatar-speed-value">160</strong>
+						<strong id="avatar-speed-value">130</strong>
 					</label>
-					<input id="avatar-speed-slider" type="range" min="20" max="300" step="10" value="160">
+					<input id="avatar-speed-slider" type="range" min="20" max="300" step="10" value="130">
 				</div>
 
 				<div class="control-row">
 					<label for="camera-follow-height-slider">
 						<span>Foco vertical da câmera (%)</span>
-						<strong id="camera-follow-height-value">80%</strong>
+						<strong id="camera-follow-height-value">75%</strong>
 					</label>
-					<input id="camera-follow-height-slider" type="range" min="0" max="100" step="5" value="80">
+					<input id="camera-follow-height-slider" type="range" min="0" max="100" step="5" value="75">
 				</div>
 
 				<div id="robot-controls" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.2);">
@@ -248,7 +248,7 @@
 			const DRAG_THRESHOLD = 0.005;
 			const MIN_FOV = 20;
 			const MAX_FOV = 90;
-			const DEFAULT_FOV = 75;
+			const DEFAULT_FOV = 80;
 
 			let camera, controls, renderer, scene;
 			let sphereMesh;
@@ -282,9 +282,9 @@
 			let avatarNaturalHeight = 1;
 			let avatarNaturalMinY = 0;
 			let avatarHeight = 175;
-			let avatarPerspectiveCompPct = 50;
-			let walkSpeed = 160;
-			let cameraFollowHeightPct = 80;
+			let avatarPerspectiveCompPct = 15;
+			let walkSpeed = 130;
+			let cameraFollowHeightPct = 75;
 			let avatarMixer = null;
 			let idleAction = null;
 			let walkAction = null;
