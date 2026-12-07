@@ -242,6 +242,7 @@
 
 			const SPHERE_RADIUS = 500;
 			const FLOOR_INSET_SCALE = 0.995;
+			const MAX_FLOOR_RADIUS = 10000;
 			const DRAG_THRESHOLD = 0.005;
 			const MIN_FOV = 20;
 			const MAX_FOV = 100;
@@ -347,7 +348,7 @@
 				scene = new THREE.Scene();
 
 				// Câmera e esfera idênticas ao Scene360Builder do exemplo
-				camera = new THREE.PerspectiveCamera( 50, window.innerWidth / window.innerHeight, 1, 1100 );
+				camera = new THREE.PerspectiveCamera( 50, window.innerWidth / window.innerHeight, 1, 20000 );
 				camera.position.set( 1, 0.6, - 1.2 );
 
 				controls = new OrbitControls( camera, renderer.domElement );
@@ -417,7 +418,7 @@
 					const texture = textureLoader.load( `./assets/panoramas/p0/cubemap/${ face }.webp` );
 					texture.colorSpace = THREE.SRGBColorSpace;
 					texture.anisotropy = maxAnisotropy;
-					return new THREE.MeshBasicMaterial( { map: texture } );
+					return new THREE.MeshBasicMaterial( { map: texture, depthWrite: false } );
 
 				} );
 
@@ -426,6 +427,7 @@
 				boxGeometry.scale( 1, 1, - 1 );
 
 				sphereMesh = new THREE.Mesh( boxGeometry, materials );
+				sphereMesh.renderOrder = - 1;
 				scene.add( sphereMesh );
 
 			}
@@ -828,14 +830,12 @@
 
 				if ( ! hitPlane ) return null;
 
-				// Garante que o ponto projetado permaneça dentro da esfera 360°
-				const maxSphereRadius = SPHERE_RADIUS * FLOOR_INSET_SCALE;
-				const maxHorizRadius = Math.sqrt( Math.max( 1, maxSphereRadius * maxSphereRadius - floorY * floorY ) );
+				// Limite amplo apenas para evitar coordenadas extremas próximas ao horizonte
 				const horizLen = Math.hypot( target.x, target.z );
 
-				if ( horizLen > maxHorizRadius ) {
+				if ( horizLen > MAX_FLOOR_RADIUS ) {
 
-					const scale = maxHorizRadius / horizLen;
+					const scale = MAX_FLOOR_RADIUS / horizLen;
 					target.x *= scale;
 					target.z *= scale;
 
