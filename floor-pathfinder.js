@@ -141,41 +141,42 @@ function closestPointsBetweenSegments2D( a1, b1, a2, b2 ) {
 
 function computeBridgePortal( e1, e2 ) {
 
-	const dx = e1.b.x - e1.a.x;
-	const dz = e1.b.z - e1.a.z;
-	const len1 = Math.hypot( dx, dz );
+	const dx1 = e1.b.x - e1.a.x;
+	const dz1 = e1.b.z - e1.a.z;
+	const len1 = Math.hypot( dx1, dz1 );
 
-	if ( len1 > 1e-4 ) {
+	const dx2 = e2.b.x - e2.a.x;
+	const dz2 = e2.b.z - e2.a.z;
+	const len2 = Math.hypot( dx2, dz2 );
 
-		const ux = dx / len1;
-		const uz = dz / len1;
-		const projA = ( e2.a.x - e1.a.x ) * ux + ( e2.a.z - e1.a.z ) * uz;
-		const projB = ( e2.b.x - e1.a.x ) * ux + ( e2.b.z - e1.a.z ) * uz;
-		const tMin = Math.max( 0, Math.min( projA, projB ) );
-		const tMax = Math.min( len1, Math.max( projA, projB ) );
+	if ( len1 < 1e-4 || len2 < 1e-4 ) return null;
 
-		if ( tMax - tMin > 1e-2 ) {
+	const u1x = dx1 / len1;
+	const u1z = dz1 / len1;
+	const u2x = dx2 / len2;
+	const u2z = dz2 / len2;
 
-			const p1A = { x: e1.a.x + ux * tMin, z: e1.a.z + uz * tMin };
-			const p1B = { x: e1.a.x + ux * tMax, z: e1.a.z + uz * tMax };
-			const p2A = closestPointOnSegment2D( p1A.x, p1A.z, e2.a.x, e2.a.z, e2.b.x, e2.b.z );
-			const p2B = closestPointOnSegment2D( p1B.x, p1B.z, e2.a.x, e2.a.z, e2.b.x, e2.b.z );
+	// Exige que as bordas sejam aproximadamente paralelas/opostas (evita pontes em quinas perpendiculares)
+	if ( Math.abs( u1x * u2x + u1z * u2z ) < 0.35 ) return null;
 
-			return {
-				qA: { x: ( p1A.x + p2A.x ) * 0.5, z: ( p1A.z + p2A.z ) * 0.5 },
-				qB: { x: ( p1B.x + p2B.x ) * 0.5, z: ( p1B.z + p2B.z ) * 0.5 },
-			};
+	const projA = ( e2.a.x - e1.a.x ) * u1x + ( e2.a.z - e1.a.z ) * u1z;
+	const projB = ( e2.b.x - e1.a.x ) * u1x + ( e2.b.z - e1.a.z ) * u1z;
+	const tMin = Math.max( 0, Math.min( projA, projB ) );
+	const tMax = Math.min( len1, Math.max( projA, projB ) );
+	const overlapLen = tMax - tMin;
 
-		}
+	// Exige sobreposição real entre as bordas para não criar pontes pontuais nas pontas
+	if ( overlapLen < 2.0 ) return null;
 
-	}
+	const p1A = { x: e1.a.x + u1x * tMin, z: e1.a.z + u1z * tMin };
+	const p1B = { x: e1.a.x + u1x * tMax, z: e1.a.z + u1z * tMax };
+	const p2A = closestPointOnSegment2D( p1A.x, p1A.z, e2.a.x, e2.a.z, e2.b.x, e2.b.z );
+	const p2B = closestPointOnSegment2D( p1B.x, p1B.z, e2.a.x, e2.a.z, e2.b.x, e2.b.z );
 
-	const closest = closestPointsBetweenSegments2D( e1.a, e1.b, e2.a, e2.b );
-	const mid = {
-		x: ( closest.p1.x + closest.p2.x ) * 0.5,
-		z: ( closest.p1.z + closest.p2.z ) * 0.5,
+	return {
+		qA: { x: ( p1A.x + p2A.x ) * 0.5, z: ( p1A.z + p2A.z ) * 0.5 },
+		qB: { x: ( p1B.x + p2B.x ) * 0.5, z: ( p1B.z + p2B.z ) * 0.5 },
 	};
-	return { qA: mid, qB: mid };
 
 }
 
@@ -365,7 +366,10 @@ export function buildNavMeshFromGeometryData( positions, indices, floorY = 0, op
 				const closest = closestPointsBetweenSegments2D( e1.a, e1.b, e2.a, e2.b );
 				if ( closest.distSq > maxGapSq ) continue;
 
-				const { qA, qB } = computeBridgePortal( e1, e2 );
+				const portal = computeBridgePortal( e1, e2 );
+				if ( ! portal ) continue;
+
+				const { qA, qB } = portal;
 
 				if ( triArea2( t1.centroid, qA, qB ) >= 0 ) {
 
@@ -571,19 +575,25 @@ function findTriangleChannelAStar( navMesh, startTriId, goalTriId, startPt, goal
 			const nextId = link.neighborId;
 			if ( closed[ nextId ] ) continue;
 
-			const mid = {
-				x: ( link.left.x + link.right.x ) * 0.5,
-				z: ( link.left.z + link.right.z ) * 0.5,
-			};
+			const refX = ( currentAnchor.x + goalPt.x ) * 0.5;
+			const refZ = ( currentAnchor.z + goalPt.z ) * 0.5;
+			const portalPt = closestPointOnSegment2D(
+				refX,
+				refZ,
+				link.left.x,
+				link.left.z,
+				link.right.x,
+				link.right.z
+			);
 
-			const tentativeG = gScore[ currentId ] + dist2D( currentAnchor, mid );
+			const tentativeG = gScore[ currentId ] + dist2D( currentAnchor, portalPt );
 			if ( tentativeG < gScore[ nextId ] ) {
 
 				parentTri[ nextId ] = currentId;
 				parentLink[ nextId ] = link;
-				anchorPts[ nextId ] = mid;
+				anchorPts[ nextId ] = portalPt;
 				gScore[ nextId ] = tentativeG;
-				fScore[ nextId ] = tentativeG + dist2D( mid, goalPt );
+				fScore[ nextId ] = tentativeG + dist2D( portalPt, goalPt );
 
 				if ( ! openSet.includes( nextId ) ) {
 
