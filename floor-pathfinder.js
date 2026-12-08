@@ -1058,14 +1058,35 @@ export function findNavPath( navMesh, startPos, goalPos, options = {} ) {
 
 	if ( ! navMesh || ! navMesh.triangles || navMesh.triangles.length === 0 ) return null;
 
-	const { goalFaceIndex = - 1, cornerInset = 2.0, turnRadius = 48.0 } = options;
+	const {
+		goalFaceIndex = - 1,
+		cornerInset = 2.0,
+		turnRadius = 48.0,
+		obstacles = navMesh.obstacles || [],
+		avatarRadius = navMesh.avatarRadius || 0,
+	} = options;
+
+	const hasObstacles = Array.isArray( obstacles ) && obstacles.length > 0;
+	const clearance = hasObstacles ? Math.max( 1, avatarRadius ) : 0;
 
 	const startInside = findTriangleAtXZ( navMesh, startPos.x, startPos.z, 1e-2 );
-	const startInfo = startInside
+	let startInfo = startInside
 		? { tri: startInside, x: startPos.x, z: startPos.z }
 		: findNearestPointOnNavMesh( navMesh, startPos.x, startPos.z );
 
 	if ( ! startInfo ) return null;
+
+	if ( hasObstacles && isPointBlockedByObstacles( startInfo.x, startInfo.z, obstacles, clearance * 0.9 ) ) {
+
+		const pushedStart = pushPointOutOfObstacles( navMesh, startInfo, obstacles, clearance );
+		if ( pushedStart ) {
+
+			const pushedTri = findTriangleAtXZ( navMesh, pushedStart.x, pushedStart.z, 1e-2 );
+			if ( pushedTri ) startInfo = { tri: pushedTri, x: pushedStart.x, z: pushedStart.z };
+
+		}
+
+	}
 
 	let goalTri = null;
 	let goalPt = { x: goalPos.x, z: goalPos.z };
@@ -1097,6 +1118,17 @@ export function findNavPath( navMesh, startPos, goalPos, options = {} ) {
 
 	if ( ! goalTri ) return null;
 
+	if ( hasObstacles && isPointBlockedByObstacles( goalPt.x, goalPt.z, obstacles, clearance ) ) {
+
+		const pushedGoal = pushPointOutOfObstacles( navMesh, goalPt, obstacles, clearance );
+		if ( ! pushedGoal ) return null;
+		const pushedGoalTri = findTriangleAtXZ( navMesh, pushedGoal.x, pushedGoal.z, 1e-2 );
+		if ( ! pushedGoalTri ) return null;
+		goalPt = pushedGoal;
+		goalTri = pushedGoalTri;
+
+	}
+
 	const startPt = { x: startInfo.x, z: startInfo.z };
 
 	if ( pointsEqual2D( startPt, goalPt, 1e-3 ) ) {
@@ -1105,9 +1137,35 @@ export function findNavPath( navMesh, startPos, goalPos, options = {} ) {
 
 	}
 
-	if ( isSegmentWalkableUnified( navMesh, startPt, goalPt ) ) {
+	if ( isSegmentWalkableUnified( navMesh, startPt, goalPt ) &&
+		( ! hasObstacles || ! isSegmentBlockedByObstacles( startPt, goalPt, obstacles, clearance ) ) ) {
 
 		return [ { x: goalPt.x, y: navMesh.floorY, z: goalPt.z } ];
+
+	}
+
+	if ( hasObstacles ) {
+
+		const obstacleWaypoints = findPathWithObstaclesAStar(
+			navMesh,
+			startPt,
+			goalPt,
+			obstacles,
+			clearance,
+			cornerInset
+		);
+
+		if ( obstacleWaypoints && obstacleWaypoints.length > 0 ) {
+
+			const smoothed = smoothPathCornersSafe( navMesh, startPt, obstacleWaypoints, turnRadius, obstacles, clearance );
+			return smoothed.map( ( pt ) => ( {
+				x: pt.x,
+				y: navMesh.floorY,
+				z: pt.z,
+				isCurve: Boolean( pt.isCurve ),
+			} ) );
+
+		}
 
 	}
 
@@ -1173,6 +1231,418 @@ export function findEdgeSlideTarget( navMesh, curX, curZ, dx, dz ) {
 	const candZ = curZ + slideZ;
 
 	if ( findTriangleAtXZ( navMesh, candX, candZ, 1e-3 ) ) {
+
+		return { x: candX, z: candZ };
+
+	}
+
+	return null;
+
+}
+
+function pointInPolygon2D( x, z, poly ) {
+
+	let inside = false;
+	for ( let i = 0, j = poly.length - 1; i < poly.length; j = i ++ ) {
+
+		const xi = poly[ i ].x;
+		const zi = poly[ i ].z;
+		const xj = poly[ j ].x;
+		const zj = poly[ j ].z;
+
+		const intersect = ( ( zi > z ) !== ( zj > z ) ) &&
+			( x < ( xj - xi ) * ( z - zi ) / ( ( zj - zi ) || 1e-9 ) + xi );
+		if ( intersect ) inside = ! inside;
+
+	}
+	return inside;
+
+}
+
+export function isPointBlockedByObstacles( x, z, obstacles, clearance ) {
+
+	if ( ! obstacles || obstacles.length === 0 ) return false;
+	const clearSq = clearance * clearance;
+
+	for ( let p = 0; p < obstacles.length; p ++ ) {
+
+		const poly = obstacles[ p ];
+		if ( ! poly || poly.length < 3 ) continue;
+		if ( pointInPolygon2D( x, z, poly ) ) return true;
+
+		if ( clearance > 0 ) {
+
+			for ( let i = 0; i < poly.length; i ++ ) {
+
+				const a = poly[ i ];
+				const b = poly[ ( i + 1 ) % poly.length ];
+				const c = closestPointOnSegment2D( x, z, a.x, a.z, b.x, b.z );
+				const dx = x - c.x;
+				const dz = z - c.z;
+				if ( dx * dx + dz * dz < clearSq ) return true;
+
+			}
+
+		}
+
+	}
+
+	return false;
+
+}
+
+function isSegmentBlockedByObstacles( a, b, obstacles, clearance ) {
+
+	if ( ! obstacles || obstacles.length === 0 ) return false;
+	const clearSq = clearance * clearance;
+	const midX = ( a.x + b.x ) * 0.5;
+	const midZ = ( a.z + b.z ) * 0.5;
+
+	for ( let p = 0; p < obstacles.length; p ++ ) {
+
+		const poly = obstacles[ p ];
+		if ( ! poly || poly.length < 3 ) continue;
+		if ( pointInPolygon2D( a.x, a.z, poly ) || pointInPolygon2D( b.x, b.z, poly ) || pointInPolygon2D( midX, midZ, poly ) ) {
+
+			return true;
+
+		}
+
+		for ( let i = 0; i < poly.length; i ++ ) {
+
+			const eA = poly[ i ];
+			const eB = poly[ ( i + 1 ) % poly.length ];
+			const closest = closestPointsBetweenSegments2D( a, b, eA, eB );
+			if ( closest.distSq < clearSq ) return true;
+
+		}
+
+	}
+
+	return false;
+
+}
+
+function pushPointOutOfObstacles( navMesh, pt, obstacles, clearance ) {
+
+	let best = null;
+	let bestDistSq = Infinity;
+	const pushRadius = clearance + 3;
+
+	for ( let p = 0; p < obstacles.length; p ++ ) {
+
+		const poly = obstacles[ p ];
+		if ( ! poly || poly.length < 3 ) continue;
+
+		for ( let i = 0; i < poly.length; i ++ ) {
+
+			const a = poly[ i ];
+			const b = poly[ ( i + 1 ) % poly.length ];
+			const c = closestPointOnSegment2D( pt.x, pt.z, a.x, a.z, b.x, b.z );
+
+			const dx = b.x - a.x;
+			const dz = b.z - a.z;
+			const len = Math.hypot( dx, dz );
+			if ( len < 1e-6 ) continue;
+
+			let nx = - dz / len;
+			let nz = dx / len;
+			const midX = ( a.x + b.x ) * 0.5;
+			const midZ = ( a.z + b.z ) * 0.5;
+			if ( pointInPolygon2D( midX + nx * 0.2, midZ + nz * 0.2, poly ) ) {
+
+				nx = - nx;
+				nz = - nz;
+
+			}
+
+			const cand = { x: c.x + nx * pushRadius, z: c.z + nz * pushRadius };
+			if ( findTriangleAtXZ( navMesh, cand.x, cand.z, 1e-3 ) && ! isPointBlockedByObstacles( cand.x, cand.z, obstacles, clearance * 0.95 ) ) {
+
+				const dSq = distSq2D( pt, cand );
+				if ( dSq < bestDistSq ) {
+
+					bestDistSq = dSq;
+					best = cand;
+
+				}
+
+			}
+
+		}
+
+	}
+
+	if ( best ) return best;
+
+	const dirs = 16;
+	for ( let ring = 1; ring <= 4; ring ++ ) {
+
+		const r = pushRadius * ring;
+		for ( let d = 0; d < dirs; d ++ ) {
+
+			const ang = ( d / dirs ) * Math.PI * 2;
+			const cand = { x: pt.x + Math.cos( ang ) * r, z: pt.z + Math.sin( ang ) * r };
+			if ( findTriangleAtXZ( navMesh, cand.x, cand.z, 1e-3 ) && ! isPointBlockedByObstacles( cand.x, cand.z, obstacles, clearance * 0.95 ) ) {
+
+				return cand;
+
+			}
+
+		}
+
+	}
+
+	return null;
+
+}
+
+function getOutwardNormalForPolyEdge( a, b, poly ) {
+
+	const dx = b.x - a.x;
+	const dz = b.z - a.z;
+	const len = Math.hypot( dx, dz );
+	if ( len < 1e-6 ) return null;
+
+	let nx = - dz / len;
+	let nz = dx / len;
+	const midX = ( a.x + b.x ) * 0.5;
+	const midZ = ( a.z + b.z ) * 0.5;
+	if ( pointInPolygon2D( midX + nx * 0.2, midZ + nz * 0.2, poly ) ) {
+
+		nx = - nx;
+		nz = - nz;
+
+	}
+	return { x: nx, z: nz };
+
+}
+
+function buildObstacleVisibilityNodes( navMesh, startPt, goalPt, obstacles, clearance, cornerInset ) {
+
+	const nodes = [ startPt, goalPt ];
+	const pushDist = clearance + 3;
+
+	for ( let p = 0; p < obstacles.length; p ++ ) {
+
+		const poly = obstacles[ p ];
+		if ( ! poly || poly.length < 3 ) continue;
+
+		for ( let i = 0; i < poly.length; i ++ ) {
+
+			const prev = poly[ ( i - 1 + poly.length ) % poly.length ];
+			const curr = poly[ i ];
+			const next = poly[ ( i + 1 ) % poly.length ];
+
+			const n1 = getOutwardNormalForPolyEdge( prev, curr, poly );
+			const n2 = getOutwardNormalForPolyEdge( curr, next, poly );
+			if ( ! n1 || ! n2 ) continue;
+
+			const candidates = [
+				{ x: curr.x + n1.x * pushDist, z: curr.z + n1.z * pushDist },
+				{ x: curr.x + n2.x * pushDist, z: curr.z + n2.z * pushDist },
+			];
+
+			const bx = n1.x + n2.x;
+			const bz = n1.z + n2.z;
+			const bLen = Math.hypot( bx, bz );
+			if ( bLen > 1e-4 ) {
+
+				const ux = bx / bLen;
+				const uz = bz / bLen;
+				const dot = Math.max( 0.4, ux * n1.x + uz * n1.z );
+				const miter = Math.min( pushDist * 1.8, pushDist / dot );
+				candidates.push( { x: curr.x + ux * miter, z: curr.z + uz * miter } );
+
+			}
+
+			for ( const cand of candidates ) {
+
+				if ( findTriangleAtXZ( navMesh, cand.x, cand.z, 1e-3 ) &&
+					! isPointBlockedByObstacles( cand.x, cand.z, obstacles, clearance * 0.92 ) ) {
+
+					nodes.push( cand );
+
+				}
+
+			}
+
+		}
+
+	}
+
+	if ( navMesh.boundaryEdges && navMesh.boundaryEdges.length > 0 ) {
+
+		const seen = new Set();
+		const inset = Math.max( 6, cornerInset );
+		for ( const edge of navMesh.boundaryEdges ) {
+
+			const tri = navMesh.triangles[ edge.triId ];
+			if ( ! tri ) continue;
+			const pts = [ edge.a, edge.b ];
+			for ( const v of pts ) {
+
+				const key = `${ Math.round( v.x * 10 ) }_${ Math.round( v.z * 10 ) }`;
+				if ( seen.has( key ) ) continue;
+				seen.add( key );
+
+				const dx = tri.centroid.x - v.x;
+				const dz = tri.centroid.z - v.z;
+				const len = Math.hypot( dx, dz );
+				if ( len < 1e-4 ) continue;
+
+				const cand = { x: v.x + ( dx / len ) * inset, z: v.z + ( dz / len ) * inset };
+				if ( findTriangleAtXZ( navMesh, cand.x, cand.z, 1e-3 ) &&
+					! isPointBlockedByObstacles( cand.x, cand.z, obstacles, clearance * 0.95 ) ) {
+
+					nodes.push( cand );
+
+				}
+
+			}
+
+		}
+
+	}
+
+	return nodes;
+
+}
+
+function findPathWithObstaclesAStar( navMesh, startPt, goalPt, obstacles, clearance, cornerInset ) {
+
+	const nodes = buildObstacleVisibilityNodes( navMesh, startPt, goalPt, obstacles, clearance, cornerInset );
+	const n = nodes.length;
+	const startIdx = 0;
+	const goalIdx = 1;
+
+	const gScore = new Float64Array( n ).fill( Infinity );
+	const fScore = new Float64Array( n ).fill( Infinity );
+	const cameFrom = new Int32Array( n ).fill( - 1 );
+	const closed = new Uint8Array( n );
+
+	gScore[ startIdx ] = 0;
+	fScore[ startIdx ] = dist2D( startPt, goalPt );
+	const open = [ startIdx ];
+
+	while ( open.length > 0 ) {
+
+		let bestPos = 0;
+		for ( let i = 1; i < open.length; i ++ ) {
+
+			if ( fScore[ open[ i ] ] < fScore[ open[ bestPos ] ] ) bestPos = i;
+
+		}
+
+		const cur = open.splice( bestPos, 1 )[ 0 ];
+		if ( cur === goalIdx ) {
+
+			const path = [];
+			let trace = goalIdx;
+			while ( trace !== - 1 && trace !== startIdx ) {
+
+				path.push( nodes[ trace ] );
+				trace = cameFrom[ trace ];
+
+			}
+			path.reverse();
+			return path;
+
+		}
+
+		if ( closed[ cur ] ) continue;
+		closed[ cur ] = 1;
+
+		for ( let nxt = 0; nxt < n; nxt ++ ) {
+
+			if ( closed[ nxt ] || nxt === cur ) continue;
+
+			const stepDist = dist2D( nodes[ cur ], nodes[ nxt ] );
+			const tentativeG = gScore[ cur ] + stepDist;
+			if ( tentativeG >= gScore[ nxt ] ) continue;
+
+			if ( ! isSegmentWalkableUnified( navMesh, nodes[ cur ], nodes[ nxt ] ) ) continue;
+			if ( isSegmentBlockedByObstacles( nodes[ cur ], nodes[ nxt ], obstacles, clearance ) ) continue;
+
+			cameFrom[ nxt ] = cur;
+			gScore[ nxt ] = tentativeG;
+			fScore[ nxt ] = tentativeG + dist2D( nodes[ nxt ], goalPt );
+			if ( ! open.includes( nxt ) ) open.push( nxt );
+
+		}
+
+	}
+
+	return null;
+
+}
+
+function smoothPathCornersSafe( navMesh, startPt, waypoints, turnRadius, obstacles, clearance ) {
+
+	const smoothed = smoothPathCorners( navMesh, startPt, waypoints, turnRadius );
+	if ( ! obstacles || obstacles.length === 0 ) return smoothed;
+
+	for ( let i = 0; i < smoothed.length; i ++ ) {
+
+		if ( smoothed[ i ].isCurve && isPointBlockedByObstacles( smoothed[ i ].x, smoothed[ i ].z, obstacles, clearance * 0.9 ) ) {
+
+			return waypoints;
+
+		}
+
+	}
+	return smoothed;
+
+}
+
+export function findObstacleSlideTarget( navMesh, curX, curZ, dx, dz, obstacles, clearance ) {
+
+	if ( ! obstacles || obstacles.length === 0 ) return null;
+	const nextX = curX + dx;
+	const nextZ = curZ + dz;
+	let bestEdgeA = null;
+	let bestEdgeB = null;
+	let bestDistSq = Infinity;
+
+	for ( let p = 0; p < obstacles.length; p ++ ) {
+
+		const poly = obstacles[ p ];
+		if ( ! poly || poly.length < 3 ) continue;
+		for ( let i = 0; i < poly.length; i ++ ) {
+
+			const a = poly[ i ];
+			const b = poly[ ( i + 1 ) % poly.length ];
+			const c = closestPointOnSegment2D( nextX, nextZ, a.x, a.z, b.x, b.z );
+			const dSq = distSq2D( { x: nextX, z: nextZ }, c );
+			if ( dSq < bestDistSq ) {
+
+				bestDistSq = dSq;
+				bestEdgeA = a;
+				bestEdgeB = b;
+
+			}
+
+		}
+
+	}
+
+	if ( ! bestEdgeA || ! bestEdgeB ) return null;
+
+	const ex = bestEdgeB.x - bestEdgeA.x;
+	const ez = bestEdgeB.z - bestEdgeA.z;
+	const eLenSq = ex * ex + ez * ez;
+	if ( eLenSq < 1e-8 ) return null;
+
+	const dot = ( dx * ex + dz * ez ) / eLenSq;
+	const slideX = ex * dot;
+	const slideZ = ez * dot;
+	if ( slideX * slideX + slideZ * slideZ < 1e-8 ) return null;
+
+	const candX = curX + slideX;
+	const candZ = curZ + slideZ;
+
+	if ( findTriangleAtXZ( navMesh, candX, candZ, 1e-3 ) &&
+		! isPointBlockedByObstacles( candX, candZ, obstacles, clearance ) ) {
 
 		return { x: candX, z: candZ };
 
