@@ -439,6 +439,7 @@
 			let avatarModel = null;
 			let avatarNaturalHeight = 1;
 			let avatarNaturalMinY = 0;
+			let avatarNaturalRadius = 0.2;
 			let avatarHeight = 175;
 			let avatarPerspectiveCompPct = 15;
 			let walkSpeed = 130;
@@ -812,6 +813,18 @@
 					const box = new THREE.Box3().setFromObject( avatarModel );
 					avatarNaturalHeight = Math.max( 0.001, box.max.y - box.min.y );
 					avatarNaturalMinY = box.min.y;
+					const naturalWidth = Math.max( 0.001, box.max.x - box.min.x );
+					const naturalDepth = Math.max( 0.001, box.max.z - box.min.z );
+					// SkinnedMesh bind-pose pode estar em T-pose (envergadura larga); limita ao raio real de ombros/braços caminhando
+					const widthRatio = naturalWidth / avatarNaturalHeight;
+					const measuredHalfWidth = widthRatio > 0.65
+						? avatarNaturalHeight * 0.20
+						: 0.5 * Math.max( naturalWidth, naturalDepth );
+					avatarNaturalRadius = THREE.MathUtils.clamp(
+						measuredHalfWidth,
+						avatarNaturalHeight * 0.16,
+						avatarNaturalHeight * 0.32
+					);
 
 					avatarRoot.add( avatarModel );
 					applyAvatarHeight( avatarHeight );
@@ -912,14 +925,127 @@
 
 			}
 
-			function getAvatarEffectiveHeight() {
+			function getAvatarEffectiveHeight( refPos = avatarRoot.position ) {
 
-				const dist = avatarRoot.position.distanceTo( camera.position );
+				const dist = refPos.distanceTo( camera.position );
 				const refDist = 250;
 				const k = avatarPerspectiveCompPct / 100;
 				const excessRatio = dist > 0.001 ? Math.max( 0, dist / refDist - 1 ) : 0;
 				const distFactor = 1 + k * excessRatio;
 				return avatarHeight * distFactor;
+
+			}
+
+			function getAvatarEffectiveRadius( refPos = avatarRoot.position ) {
+
+				const effHeight = getAvatarEffectiveHeight( refPos );
+				if ( ! avatarModel || avatarNaturalHeight <= 0.001 ) {
+
+					return effHeight * 0.20;
+
+				}
+
+				const scale = effHeight / avatarNaturalHeight;
+				return avatarNaturalRadius * scale;
+
+			}
+
+			function getOccluderObstaclesForPathfinding( floorY, avatarEffHeight ) {
+
+				const enabled = ui && ui.toggleOccluderEnabled ? ui.toggleOccluderEnabled.checked : true;
+				if ( ! enabled || occluderBlocks.length === 0 ) return [];
+
+				const obstacles = [];
+				const avatarMinY = floorY - 5;
+				const avatarMaxY = floorY + avatarEffHeight + 5;
+
+				for ( const block of occluderBlocks ) {
+
+					if ( ! block || ! block.mesh || ! block.mesh.geometry ) continue;
+
+					if ( block.type === 'floor' && Array.isArray( block.points ) && block.points.length >= 3 ) {
+
+						const blockMinY = floorY + ( block.baseOffset || 0 );
+						const blockMaxY = blockMinY + Math.max( 1, block.height || 120 );
+						if ( blockMaxY < avatarMinY || blockMinY > avatarMaxY ) continue;
+
+						const offsetRadial = block.offsetRadial || 0;
+						const centroid = new THREE.Vector3();
+						for ( const p of block.points ) centroid.add( p );
+						centroid.divideScalar( block.points.length );
+						const radialDir = new THREE.Vector3( centroid.x, 0, centroid.z );
+						if ( radialDir.lengthSq() > 1e-6 ) radialDir.normalize();
+						const shiftX = radialDir.x * offsetRadial;
+						const shiftZ = radialDir.z * offsetRadial;
+
+						obstacles.push( {
+							type: 'polygon',
+							points: block.points.map( ( p ) => ( { x: p.x + shiftX, z: p.z + shiftZ } ) ),
+						} );
+
+					} else if ( block.type === 'silhouette' ) {
+
+						const geom = block.mesh.geometry;
+						if ( ! geom.boundingBox ) geom.computeBoundingBox();
+						const bbox = geom.boundingBox;
+						if ( bbox && ( bbox.max.y < avatarMinY || bbox.min.y > avatarMaxY ) ) continue;
+
+						const posAttr = geom.attributes.position;
+						if ( ! posAttr || posAttr.count < 2 ) continue;
+
+						// Calcula o segmento horizontal XZ ocupado pela silhueta vertical
+						const allPts = [];
+						const bandPts = [];
+						for ( let i = 0; i < posAttr.count; i ++ ) {
+
+							const vx = posAttr.getX( i );
+							const vy = posAttr.getY( i );
+							const vz = posAttr.getZ( i );
+							allPts.push( { x: vx, z: vz } );
+							if ( vy >= avatarMinY && vy <= avatarMaxY ) {
+
+								bandPts.push( { x: vx, z: vz } );
+
+							}
+
+						}
+
+						const sourcePts = bandPts.length >= 2 ? bandPts : allPts;
+						if ( sourcePts.length < 2 ) continue;
+
+						// Encontra os dois extremos horizontais da silhueta no plano XZ
+						let pA = sourcePts[ 0 ];
+						let pB = sourcePts[ 1 ];
+						let maxDistSq = - 1;
+						for ( let i = 0; i < sourcePts.length; i ++ ) {
+
+							for ( let j = i + 1; j < sourcePts.length; j ++ ) {
+
+								const dx = sourcePts[ j ].x - sourcePts[ i ].x;
+								const dz = sourcePts[ j ].z - sourcePts[ i ].z;
+								const dSq = dx * dx + dz * dz;
+								if ( dSq > maxDistSq ) {
+
+									maxDistSq = dSq;
+									pA = sourcePts[ i ];
+									pB = sourcePts[ j ];
+
+								}
+
+							}
+
+						}
+
+						obstacles.push( {
+							type: 'segment',
+							points: [ { x: pA.x, z: pA.z }, { x: pB.x, z: pB.z } ],
+						} );
+
+					}
+
+				}
+
+				return obstacles;
 
 			}
 
@@ -2649,14 +2775,25 @@
 					if ( hits.length > 0 ) {
 
 						const hit = hits[ 0 ];
+						const midPos = avatarRoot.position.clone().lerp( hit.point, 0.5 );
+						const avatarEffHeight = getAvatarEffectiveHeight( midPos );
+						const avatarRadius = Math.max(
+							getAvatarEffectiveRadius( avatarRoot.position ),
+							getAvatarEffectiveRadius( midPos )
+						);
+						// Folga ("suspiro") = metade da largura do avatar + 35% de margem para braço e ombro
+						const obstacleClearance = avatarRadius * 1.35;
+						const obstacles = getOccluderObstaclesForPathfinding( floorNavMesh.floorY, avatarEffHeight );
 						const path = findNavPath(
 							floorNavMesh,
 							avatarRoot.position,
 							hit.point,
 							{
 								goalFaceIndex: typeof hit.faceIndex === 'number' ? hit.faceIndex : - 1,
-								cornerInset: 18.0,
+								cornerInset: Math.max( 18.0, avatarRadius * 0.85 ),
 								turnRadius: 48.0,
+								obstacles,
+								obstacleClearance,
 							}
 						);
 
