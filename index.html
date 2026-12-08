@@ -281,21 +281,6 @@
 					</div>
 				</div>
 
-				<div class="control-row">
-					<label for="occluder-body-radius-slider">
-						<span>Margem do corpo na rota (cm)</span>
-						<strong id="occluder-body-radius-value">24</strong>
-					</label>
-					<input id="occluder-body-radius-slider" type="range" min="0" max="60" step="2" value="24">
-				</div>
-
-				<div class="control-row checkbox-row">
-					<label for="toggle-occluder-collision">
-						<input id="toggle-occluder-collision" type="checkbox" checked>
-						<span>Blocos desviam rota do avatar</span>
-					</label>
-				</div>
-
 				<div class="control-row checkbox-row">
 					<label for="toggle-occluder-preview">
 						<input id="toggle-occluder-preview" type="checkbox" checked>
@@ -354,9 +339,7 @@
 				findEdgeSlideTarget,
 				findNavPath,
 				findNearestPointOnNavMesh,
-				findObstacleSlideTarget,
 				findTriangleAtXZ,
-				isPointBlockedByObstacles,
 			} from './floor-pathfinder.js';
 
 			// Cole aqui os pontos exportados quando quiser fixar o chão no código:
@@ -481,7 +464,6 @@
 
 			// Estado dos blocos 3D de oclusão (objetos à frente do avatar)
 			let occluderCreateType = 'silhouette'; // 'silhouette' | 'floor'
-			let avatarBodyRadius = 24;
 			let pendingOccluderPoints = [];
 			let occluderBlocks = [];
 			let selectedOccluderIndex = - 1;
@@ -1739,119 +1721,6 @@
 
 			}
 
-			function getOccluderObstaclePolygons() {
-
-				if ( ui && ui.toggleOccluderCollision && ! ui.toggleOccluderCollision.checked ) {
-
-					return [];
-
-				}
-
-				const avatarH = getAvatarEffectiveHeight();
-				const floorY = floorPolygons.length > 0 ? floorPolygons[ 0 ][ 0 ].y : DEFAULT_FLOOR_Y;
-				const polygons = [];
-
-				for ( const block of occluderBlocks ) {
-
-					if ( block.type === 'floor' && block.points && block.points.length >= 3 ) {
-
-						if ( block.baseOffset >= avatarH ) continue;
-
-						const offsetRadial = block.offsetRadial || 0;
-						const centroid = new THREE.Vector3();
-						for ( const p of block.points ) centroid.add( p );
-						centroid.divideScalar( block.points.length );
-						const radialDir = new THREE.Vector3( centroid.x, 0, centroid.z );
-						if ( radialDir.lengthSq() > 1e-6 ) radialDir.normalize();
-						const shiftX = radialDir.x * offsetRadial;
-						const shiftZ = radialDir.z * offsetRadial;
-
-						polygons.push( block.points.map( ( p ) => ( {
-							x: p.x + shiftX,
-							z: p.z + shiftZ,
-						} ) ) );
-
-					} else if ( block.type === 'silhouette' && block.dirs && block.dirs.length >= 3 ) {
-
-						const centerDir = new THREE.Vector3();
-						for ( const d of block.dirs ) centerDir.add( d );
-						if ( centerDir.lengthSq() < 1e-6 ) continue;
-						centerDir.normalize();
-
-						const horizDir = new THREE.Vector3( centerDir.x, 0, centerDir.z );
-						if ( horizDir.lengthSq() < 1e-6 ) continue;
-						horizDir.normalize();
-
-						const planeNormal = horizDir.clone().negate();
-						planeNormal.applyAxisAngle( new THREE.Vector3( 0, 1, 0 ), THREE.MathUtils.degToRad( block.yawDeg || 0 ) );
-						planeNormal.normalize();
-
-						const planePoint = centerDir.clone().multiplyScalar( block.distance );
-						const planeConstant = planePoint.dot( planeNormal );
-
-						const worldPoints = [];
-						let minY = Infinity;
-						for ( const u of block.dirs ) {
-
-							let denom = u.dot( planeNormal );
-							if ( denom > - 0.05 ) denom = - 0.05;
-							const t = planeConstant / denom;
-							const wp = u.clone().multiplyScalar( Math.max( 10, t ) );
-							if ( wp.y < minY ) minY = wp.y;
-							worldPoints.push( wp );
-
-						}
-
-						if ( minY > floorY + avatarH * 0.9 ) continue;
-
-						const zAxis = planeNormal.clone().normalize();
-						const xAxis = new THREE.Vector3().crossVectors( new THREE.Vector3( 0, 1, 0 ), zAxis ).normalize();
-
-						let minProj = Infinity;
-						let maxProj = - Infinity;
-						let pMin = null;
-						let pMax = null;
-						for ( const wp of worldPoints ) {
-
-							const rel = wp.clone().sub( planePoint );
-							const lx = rel.dot( xAxis );
-							if ( lx < minProj ) {
-
-								minProj = lx;
-								pMin = wp;
-
-							}
-							if ( lx > maxProj ) {
-
-								maxProj = lx;
-								pMax = wp;
-
-							}
-
-						}
-
-						if ( pMin && pMax && Math.hypot( pMax.x - pMin.x, pMax.z - pMin.z ) > 1 ) {
-
-							const halfThick = 4;
-							const nx = zAxis.x * halfThick;
-							const nz = zAxis.z * halfThick;
-							polygons.push( [
-								{ x: pMin.x - nx, z: pMin.z - nz },
-								{ x: pMax.x - nx, z: pMax.z - nz },
-								{ x: pMax.x + nx, z: pMax.z + nz },
-								{ x: pMin.x + nx, z: pMin.z + nz },
-							] );
-
-						}
-
-					}
-
-				}
-
-				return polygons;
-
-			}
-
 			function refreshAllOccluderMaterials() {
 
 				for ( const block of occluderBlocks ) {
@@ -2745,8 +2614,6 @@
 								goalFaceIndex: typeof hit.faceIndex === 'number' ? hit.faceIndex : - 1,
 								cornerInset: 18.0,
 								turnRadius: 48.0,
-								obstacles: getOccluderObstaclePolygons(),
-								avatarRadius: avatarBodyRadius,
 							}
 						);
 
@@ -2818,9 +2685,6 @@
 					occluderBaseValue: document.getElementById( 'occluder-base-value' ),
 					occluderOffsetSlider: document.getElementById( 'occluder-offset-slider' ),
 					occluderOffsetValue: document.getElementById( 'occluder-offset-value' ),
-					occluderBodyRadiusSlider: document.getElementById( 'occluder-body-radius-slider' ),
-					occluderBodyRadiusValue: document.getElementById( 'occluder-body-radius-value' ),
-					toggleOccluderCollision: document.getElementById( 'toggle-occluder-collision' ),
 					toggleOccluderPreview: document.getElementById( 'toggle-occluder-preview' ),
 					toggleOccluderEnabled: document.getElementById( 'toggle-occluder-enabled' ),
 					mirrorStatus: document.getElementById( 'mirror-status' ),
@@ -3093,17 +2957,6 @@
 						block.offsetRadial = parseFloat( e.target.value );
 						ui.occluderOffsetValue.textContent = String( block.offsetRadial );
 						rebuildOccluderBlock( selectedOccluderIndex );
-
-					} );
-
-				}
-
-				if ( ui.occluderBodyRadiusSlider ) {
-
-					ui.occluderBodyRadiusSlider.addEventListener( 'input', ( e ) => {
-
-						avatarBodyRadius = parseFloat( e.target.value );
-						ui.occluderBodyRadiusValue.textContent = String( avatarBodyRadius );
 
 					} );
 
@@ -3966,36 +3819,7 @@
 				if ( ! hit ) hit = findFloorHitAtXZ( nextX, curZ );
 				if ( ! hit ) hit = findFloorHitAtXZ( curX, nextZ );
 
-				let nextPoint = hit ? hit.point : null;
-
-				if ( nextPoint ) {
-
-					const obstacles = getOccluderObstaclePolygons();
-					if ( obstacles.length > 0 && isPointBlockedByObstacles( nextPoint.x, nextPoint.z, obstacles, avatarBodyRadius ) ) {
-
-						const slidObs = findObstacleSlideTarget(
-							floorNavMesh,
-							curX,
-							curZ,
-							nextX - curX,
-							nextZ - curZ,
-							obstacles,
-							avatarBodyRadius
-						);
-						if ( slidObs ) {
-
-							const slidHit = findFloorHitAtXZ( slidObs.x, slidObs.z );
-							nextPoint = slidHit ? slidHit.point : null;
-
-						} else if ( ! isPointBlockedByObstacles( curX, curZ, obstacles, avatarBodyRadius * 0.9 ) ) {
-
-							nextPoint = null;
-
-						}
-
-					}
-
-				}
+				const nextPoint = hit ? hit.point : null;
 
 				if ( nextPoint ) {
 
