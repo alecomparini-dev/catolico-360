@@ -1807,7 +1807,12 @@ export function startLegacyScene( options = {} ) {
 
 			function syncOccluderSelect() {
 
-				if ( ! ui || ! ui.occluderSelect ) return;
+				if ( ! ui || ! ui.occluderSelect ) {
+
+					refreshAllOccluderMaterials();
+					return;
+
+				}
 
 				ui.occluderSelect.innerHTML = '';
 
@@ -2067,6 +2072,7 @@ export function startLegacyScene( options = {} ) {
 
 				occluderBlocks.push( block );
 				selectedOccluderIndex = occluderBlocks.length - 1;
+				applyOccluderMaterialMode( block );
 				syncOccluderSelect();
 				updateUiStatus();
 				return block;
