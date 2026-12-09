@@ -15,7 +15,7 @@ export class HttpEnvironmentRepository implements IEnvironmentReader {
     configPath: string,
   ): Promise<Result<EnvironmentConfig, DomainError>> {
     try {
-      const response = await this.fetcher(configPath);
+      const response = await this.fetcher(configPath, { cache: 'no-store' });
       if (!response.ok) {
         return err(
           new InvalidEnvironmentError(

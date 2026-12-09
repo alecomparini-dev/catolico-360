@@ -1,13 +1,30 @@
 import type { AppSessionConfigDTO } from '@application/dtos/AppSessionConfigDTO';
-import type { ISceneRuntimePort } from '@application/ports/ISceneRuntimePort';
-import type { EnvironmentConfig } from '@domain/entities/Environment';
-import { startLegacyScene } from './legacySceneEngine.js';
+import type { IStudioScenePort } from '@application/ports/ISceneRuntimePort';
+import type { EnvironmentConfig, PanoramaConfig } from '@domain/entities/Environment';
+import { startLegacyScene, type LegacySceneHandle } from './legacySceneEngine.js';
 
-export class LegacySceneEngineAdapter implements ISceneRuntimePort {
+export class LegacySceneEngineAdapter implements IStudioScenePort {
+  private handle: LegacySceneHandle | null = null;
+
   start(config: AppSessionConfigDTO, environment?: EnvironmentConfig): void {
-    startLegacyScene({
+    this.handle = startLegacyScene({
       visualization: config.visualization,
       environment,
     });
+  }
+
+  loadEnvironment(environment: EnvironmentConfig, cacheBuster?: number): void {
+    this.handle?.loadEnvironment(environment, cacheBuster);
+  }
+
+  reloadPanorama(panorama: PanoramaConfig, cacheBuster?: number): void {
+    this.handle?.reloadPanorama(panorama, cacheBuster);
+  }
+
+  captureEnvironmentSnapshot(base: EnvironmentConfig): EnvironmentConfig {
+    if (!this.handle) {
+      return base;
+    }
+    return this.handle.captureEnvironmentSnapshot(base);
   }
 }

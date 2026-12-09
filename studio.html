@@ -16,6 +16,31 @@
 		</button>
 
 		<aside id="control-panel" class="is-collapsed" aria-label="Demarcação do chão e controle do avatar">
+			<div class="panel-section studio-env-section">
+				<h2 class="section-title">Ambiente (Studio)</h2>
+
+				<div class="control-row">
+					<label for="studio-env-select">
+						<span>Ambiente ativo</span>
+					</label>
+					<select id="studio-env-select" class="studio-select">
+						<option value="">Carregando ambientes...</option>
+					</select>
+				</div>
+
+				<div class="button-row">
+					<button id="studio-new-env-btn" class="panel-btn" type="button">+ Novo</button>
+					<button id="studio-save-env-btn" class="panel-btn panel-btn-primary" type="button">Salvar</button>
+				</div>
+
+				<div class="button-row">
+					<button id="studio-replace-panorama-btn" class="panel-btn" type="button">Trocar Imagem 360°</button>
+					<input id="studio-replace-panorama-input" type="file" accept=".webp,.jpg,.jpeg,.png,image/webp,image/jpeg,image/png" hidden>
+				</div>
+
+				<p id="studio-env-status" class="panel-hint studio-env-status" aria-live="polite"></p>
+			</div>
+
 			<div id="marking-status" class="panel-status">Pontos pendentes: 0 | Chão: não gerado</div>
 			<p class="panel-hint">Arraste para girar a foto 360°. Role o scroll para zoom (FOV).</p>
 
@@ -375,6 +400,37 @@
 		<div id="camera-joystick-zone" class="joystick-zone" aria-label="Joystick para controlar a câmera">
 			<div id="camera-joystick-base" class="joystick-base">
 				<div id="camera-joystick-stick" class="joystick-stick"></div>
+			</div>
+		</div>
+
+		<div id="studio-new-env-modal" class="studio-modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="studio-new-env-title">
+			<div class="studio-modal">
+				<h2 id="studio-new-env-title" class="studio-modal-title">Novo Ambiente 360°</h2>
+				<p class="studio-modal-subtitle">Envie a imagem equiretangular. As 6 faces do cubemap serão geradas automaticamente em <code>public/environments/&lt;id&gt;/cubemap/</code>.</p>
+
+				<form id="studio-new-env-form">
+					<div class="studio-field">
+						<label for="new-env-name-input">Nome do ambiente</label>
+						<input id="new-env-name-input" type="text" placeholder="Ex: Capela Lateral" required>
+					</div>
+
+					<div class="studio-field">
+						<label for="new-env-id-input">ID (pasta e URL)</label>
+						<input id="new-env-id-input" type="text" placeholder="Ex: capela-lateral" pattern="[a-z0-9]+(-[a-z0-9]+)*" required>
+					</div>
+
+					<div class="studio-field">
+						<label for="new-env-file-input">Imagem equiretangular 360° (.webp, .jpg, .png)</label>
+						<input id="new-env-file-input" type="file" accept=".webp,.jpg,.jpeg,.png,image/webp,image/jpeg,image/png" required>
+					</div>
+
+					<p id="new-env-feedback" class="studio-modal-feedback" aria-live="polite"></p>
+
+					<div class="studio-modal-actions">
+						<button id="new-env-cancel-btn" class="panel-btn" type="button">Cancelar</button>
+						<button id="new-env-submit-btn" class="panel-btn panel-btn-primary" type="submit">Criar e Gerar Cubemap</button>
+					</div>
+				</form>
 			</div>
 		</div>
 
