@@ -202,15 +202,14 @@
 
 			<div class="panel-section">
 				<h2 class="section-title">Blocos 3D (Oclusão)</h2>
-				<p id="occluder-status" class="panel-hint">Selecione "Blocos 3D", contorne o objeto na foto e gere o recorte.</p>
+				<p id="occluder-status" class="panel-hint">Selecione "Blocos 3D", clique os cantos da base NO CHÃO e gere o bloco.</p>
 
 				<div class="control-row">
 					<label for="occluder-type-select">
 						<span>Modo de marcação</span>
 					</label>
 					<select id="occluder-type-select" style="width:100%;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.85);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);">
-						<option value="silhouette" selected>Recorte na Foto (Silhueta)</option>
-						<option value="floor">Bloco no Chão (Extrusão)</option>
+						<option value="floor" selected>Bloco no Chão (Extrusão)</option>
 					</select>
 				</div>
 
@@ -237,7 +236,7 @@
 					</select>
 				</div>
 
-				<div id="occluder-silhouette-controls">
+				<div id="occluder-silhouette-controls" style="display:none;">
 					<div class="control-row">
 						<label for="occluder-distance-slider">
 							<span>Distância da câmera</span>
@@ -255,7 +254,7 @@
 					</div>
 				</div>
 
-				<div id="occluder-floor-controls" style="display:none;">
+				<div id="occluder-floor-controls">
 					<div class="control-row">
 						<label for="occluder-height-slider">
 							<span>Altura do bloco</span>
@@ -283,7 +282,7 @@
 
 				<div class="control-row checkbox-row">
 					<label for="toggle-occluder-preview">
-						<input id="toggle-occluder-preview" type="checkbox" checked>
+						<input id="toggle-occluder-preview" type="checkbox">
 						<span>Mostrar blocos (calibração)</span>
 					</label>
 				</div>
@@ -352,7 +351,35 @@
 			} from './floor-pathfinder.js';
 
 			// Cole aqui os pontos exportados quando quiser fixar o chão no código:
-			const PREDEFINED_FLOOR_POINTS = [];
+			const PREDEFINED_FLOOR_POINTS = [
+				// Polígono 1 (24 vértices)
+				[
+					new THREE.Vector3(-202.23528501816844, -150, 617.1029201954099),
+					new THREE.Vector3(-2.431024168599018, -150, 289.55643708875164),
+					new THREE.Vector3(26.54477041451217, -150, 323.9723261813651),
+					new THREE.Vector3(44.446619016183895, -150, 288.88603219999965),
+					new THREE.Vector3(-1.5487422252421277, -150, 212.2994120216221),
+					new THREE.Vector3(96.86776665941217, -150, 35.73320223443454),
+					new THREE.Vector3(118.222183175904, -150, 17.962816042132502),
+					new THREE.Vector3(159.3786003664394, -150, 36.296458282928626),
+					new THREE.Vector3(181.06863680295555, -150, 13.541883278190902),
+					new THREE.Vector3(421.04572933702053, -150, 32.198907041994225),
+					new THREE.Vector3(291.2731396159054, -150, -60.00093102441608),
+					new THREE.Vector3(234.50715618002008, -150, -49.06836419177645),
+					new THREE.Vector3(121.54194851842738, -150, -152.5748183306356),
+					new THREE.Vector3(57.05110625287348, -150, -80.29678187511401),
+					new THREE.Vector3(-112.94916356179046, -150, -221.55710411571533),
+					new THREE.Vector3(-155.26958889701115, -150, -162.81791883020963),
+					new THREE.Vector3(-20.71924722031013, -150, -63.2131279323347),
+					new THREE.Vector3(-96.67658532024207, -150, 69.95875874198589),
+					new THREE.Vector3(-249.60739163746825, -150, 6.748636849099071),
+					new THREE.Vector3(-261.5329232908453, -150, 49.21868799458068),
+					new THREE.Vector3(-81.9710742009247, -150, 135.8593175985901),
+					new THREE.Vector3(-120.77291866750123, -150, 207.0109174170419),
+					new THREE.Vector3(-82.74483317409641, -150, 236.0772020381307),
+					new THREE.Vector3(-224.10132888475576, -150, 619.0130636769551),
+				],
+			];
 
 			// Cole aqui os pontos exportados do espelho quando quiser fixá-lo na cena:
 			const PREDEFINED_MIRROR_DIRS = [
@@ -397,7 +424,46 @@
 			];
 
 			// Cole aqui os blocos 3D exportados quando quiser fixar objetos de oclusão na cena:
-			const PREDEFINED_OCCLUDER_BLOCKS = [];
+			const PREDEFINED_OCCLUDER_BLOCKS = [
+				{
+					name: 'Bloco 1',
+					height: 200,
+					baseOffset: 0,
+					points: [
+						{ x: -3461.771, y: -150, z: 9381.692 },
+						{ x: -85.039, y: -150, z: 235.429 },
+						{ x: -121.411, y: -150, z: 208.6 },
+						{ x: -3213.719, y: -150, z: 6393.645 },
+					],
+				},
+				{
+					name: 'Bloco 2',
+					height: 45,
+					baseOffset: -25,
+					points: [
+						{ x: 131.238, y: -150, z: 646.901 },
+						{ x: 82.081, y: -150, z: 602.86 },
+						{ x: 58.93, y: -150, z: 452.381 },
+						{ x: 23.496, y: -150, z: 417.954 },
+						{ x: 22.419, y: -150, z: 375.159 },
+						{ x: 45.021, y: -150, z: 345.244 },
+						{ x: 44.368, y: -150, z: 277.781 },
+						{ x: 80.774, y: -150, z: 223.733 },
+						{ x: 152.004, y: -150, z: 603.765 },
+					],
+				},
+				{
+					name: 'Bloco 4',
+					height: 180,
+					baseOffset: 0,
+					points: [
+						{ x: 162.4, y: -150, z: 35.629 },
+						{ x: 182.755, y: -150, z: 14.727 },
+						{ x: 998.445, y: -150, z: 81.809 },
+						{ x: 966.712, y: -150, z: 223.439 },
+					],
+				},
+			];
 
 			const SPHERE_RADIUS = 500;
 			const FLOOR_INSET_SCALE = 0.995;
@@ -473,7 +539,7 @@
 			const MIRROR_MARKER_RADIUS = SPHERE_RADIUS * 0.985;
 
 			// Estado dos blocos 3D de oclusão (objetos à frente do avatar)
-			let occluderCreateType = 'silhouette'; // 'silhouette' | 'floor'
+			let occluderCreateType = 'floor'; // 'floor'
 			let pendingOccluderPoints = [];
 			let occluderBlocks = [];
 			let selectedOccluderIndex = - 1;
@@ -3078,7 +3144,7 @@
 
 					ui.occluderTypeSelect.addEventListener( 'change', ( e ) => {
 
-						occluderCreateType = e.target.value === 'floor' ? 'floor' : 'silhouette';
+						occluderCreateType = 'floor';
 						pendingOccluderPoints = [];
 						clearPendingOccluderVisuals();
 						syncOccluderSelect();
