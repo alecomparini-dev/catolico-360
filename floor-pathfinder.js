@@ -962,12 +962,21 @@ function distanceSegmentToObstacle2D( a, b, obs ) {
 
 }
 
-function segmentViolatesObstacle( a, b, obs, clearance ) {
+function getObstacleClearance( obs, defaultClearance ) {
 
-	if ( clearance <= 0 ) return null;
+	if ( obs && typeof obs.clearance === 'number' && obs.clearance > 0 ) return obs.clearance;
+	if ( obs && typeof obs.clearanceScale === 'number' && obs.clearanceScale > 0 ) return defaultClearance * obs.clearanceScale;
+	return defaultClearance;
+
+}
+
+function segmentViolatesObstacle( a, b, obs, clearance, toleranceScale = 1 ) {
+
+	const effClearance = getObstacleClearance( obs, clearance ) * toleranceScale;
+	if ( effClearance <= 0 ) return null;
 
 	const res = distanceSegmentToObstacle2D( a, b, obs );
-	if ( res.dist >= clearance - 1e-3 ) return null;
+	if ( res.dist >= effClearance - 1e-3 ) return null;
 
 	const distA = closestPointOnObstacle2D( a.x, a.z, obs ).dist;
 	const distB = closestPointOnObstacle2D( b.x, b.z, obs ).dist;
@@ -975,7 +984,7 @@ function segmentViolatesObstacle( a, b, obs, clearance ) {
 
 	const hitsObstacle = res.dist < 1.0 && minEndDist >= 1.0;
 	const dipsCloser = res.dist < minEndDist - 0.5;
-	const bothClear = distA >= clearance - 0.5 && distB >= clearance - 0.5;
+	const bothClear = distA >= effClearance - 0.5 && distB >= effClearance - 0.5;
 
 	if ( hitsObstacle || dipsCloser || bothClear ) {
 
@@ -985,6 +994,7 @@ function segmentViolatesObstacle( a, b, obs, clearance ) {
 			pObs: res.pObs,
 			distA,
 			distB,
+			effClearance,
 		};
 
 	}
@@ -1003,10 +1013,11 @@ function computeSegmentObstaclePenalty( a, b, obstacles, clearance ) {
 		const v = segmentViolatesObstacle( a, b, obstacles[ i ], clearance );
 		if ( ! v ) continue;
 
-		const deficit = Math.max( 0, clearance - v.dist );
+		const effClearance = v.effClearance;
+		const deficit = Math.max( 0, effClearance - v.dist );
 		if ( v.dist < 1.0 ) {
 
-			penalty += clearance * 12 + deficit * 8;
+			penalty += effClearance * 12 + deficit * 8;
 
 		} else {
 
@@ -1078,7 +1089,8 @@ function buildObstacleClearanceRing( navMesh, obs, clearance ) {
 	const hull = computeConvexHull2D( obs.points );
 	if ( hull.length === 0 ) return [];
 
-	const r = clearance * 1.03;
+	const effClearance = getObstacleClearance( obs, clearance );
+	const r = effClearance * 1.03;
 	const rawCandidates = [];
 
 	if ( hull.length === 1 ) {
@@ -1281,7 +1293,7 @@ function findDetourAroundObstacle( navMesh, a, b, obs, allObstacles, clearance )
 			// Slight preference for full-clearance ring nodes over shrunk tight-corridor nodes
 			if ( v >= 2 && nodes[ v ].clearanceRatio < 1.0 ) {
 
-				cost += ( 1.0 - nodes[ v ].clearanceRatio ) * clearance * 2.0;
+				cost += ( 1.0 - nodes[ v ].clearanceRatio ) * getObstacleClearance( obs, clearance ) * 2.0;
 
 			}
 
@@ -1326,7 +1338,8 @@ function pushIntermediateWaypointsFromObstacles( navMesh, startPt, waypoints, ob
 
 		const curr = adjusted[ i ];
 		const closestInfo = minDistPointToObstacles( curr, obstacles );
-		if ( ! closestInfo.obstacle || closestInfo.dist >= clearance - 0.5 ) continue;
+		const obsClearance = getObstacleClearance( closestInfo.obstacle, clearance );
+		if ( ! closestInfo.obstacle || closestInfo.dist >= obsClearance - 0.5 ) continue;
 
 		const obsPt = closestInfo.closest;
 		let dx = curr.x - obsPt.x;
@@ -1352,7 +1365,7 @@ function pushIntermediateWaypointsFromObstacles( navMesh, startPt, waypoints, ob
 		const scales = [ 1.04, 0.88, 0.72, 0.56, 0.4, 0.25 ];
 		for ( let s = 0; s < scales.length; s ++ ) {
 
-			const targetDist = clearance * scales[ s ];
+			const targetDist = obsClearance * scales[ s ];
 			if ( targetDist <= closestInfo.dist + 0.5 ) continue;
 			const cand = {
 				x: obsPt.x + ux * targetDist,
@@ -1403,7 +1416,7 @@ function enforceObstacleClearanceOnPath( navMesh, startPt, waypoints, obstacles,
 
 			for ( let o = 0; o < obstacles.length; o ++ ) {
 
-				const v = segmentViolatesObstacle( a, b, obstacles[ o ], clearance * 0.96 );
+				const v = segmentViolatesObstacle( a, b, obstacles[ o ], clearance, 0.96 );
 				if ( v && v.dist < worstViolationDist ) {
 
 					worstViolationDist = v.dist;
@@ -1493,8 +1506,9 @@ function applyCornerInset( navMesh, startPt, rawWaypoints, cornerInset, obstacle
 
 				if ( obstacles.length > 0 && clearance > 0 ) {
 
-					const candObsDist = minDistPointToObstacles( cand, obstacles ).dist;
-					if ( candObsDist < clearance && candObsDist < currObsDist - 0.5 ) continue;
+					const candObsInfo = minDistPointToObstacles( cand, obstacles );
+					const candObsClearance = getObstacleClearance( candObsInfo.obstacle, clearance );
+					if ( candObsInfo.dist < candObsClearance && candObsInfo.dist < currObsDist - 0.5 ) continue;
 
 				}
 
@@ -1564,12 +1578,13 @@ function smoothPathCorners( navMesh, startPt, waypoints, turnRadius, obstacles =
 
 		let acceptedArc = null;
 		const scales = [ 1.0, 0.7, 0.45, 0.25 ];
-		const closestObsInfo = obstacles.length > 0 ? minDistPointToObstacles( curr, obstacles ) : { dist: Infinity, closest: null };
+		const closestObsInfo = obstacles.length > 0 ? minDistPointToObstacles( curr, obstacles ) : { dist: Infinity, closest: null, obstacle: null };
 		const currObsDist = closestObsInfo.dist;
+		const currObsClearance = getObstacleClearance( closestObsInfo.obstacle, clearance );
 
 		let outDirX = 0;
 		let outDirZ = 0;
-		if ( closestObsInfo.closest && currObsDist < clearance * 1.6 ) {
+		if ( closestObsInfo.closest && currObsDist < currObsClearance * 1.6 ) {
 
 			const odx = curr.x - closestObsInfo.closest.x;
 			const odz = curr.z - closestObsInfo.closest.z;
@@ -1602,7 +1617,7 @@ function smoothPathCorners( navMesh, startPt, waypoints, turnRadius, obstacles =
 				const pInObsDist = minDistPointToObstacles( pIn, obstacles ).dist;
 				const pOutObsDist = minDistPointToObstacles( pOut, obstacles ).dist;
 				const minEndpointDist = Math.min( currObsDist, pInObsDist, pOutObsDist );
-				minArcClearance = Math.min( clearance * 0.92, Math.max( 1.0, minEndpointDist - 0.5 ) );
+				minArcClearance = Math.min( currObsClearance * 0.92, Math.max( 1.0, minEndpointDist - 0.5 ) );
 
 			}
 
@@ -1610,7 +1625,7 @@ function smoothPathCorners( navMesh, startPt, waypoints, turnRadius, obstacles =
 
 			for ( const pushFactor of pushFactors ) {
 
-				const pushDist = clearance * pushFactor;
+				const pushDist = currObsClearance * pushFactor;
 				const ctrlX = curr.x + outDirX * pushDist;
 				const ctrlZ = curr.z + outDirZ * pushDist;
 
@@ -1755,7 +1770,7 @@ function isSegmentClearOfObstacles( a, b, obstacles, clearance ) {
 
 	for ( let i = 0; i < obstacles.length; i ++ ) {
 
-		if ( segmentViolatesObstacle( a, b, obstacles[ i ], clearance * 0.96 ) ) {
+		if ( segmentViolatesObstacle( a, b, obstacles[ i ], clearance, 0.96 ) ) {
 
 			return false;
 
@@ -2027,6 +2042,7 @@ export function resolveObstacleCollision2D( curX, curZ, nextX, nextZ, obstacles,
 		for ( let i = 0; i < obstacles.length; i ++ ) {
 
 			const obs = obstacles[ i ];
+			const effClearance = getObstacleClearance( obs, clearance );
 			const c = closestPointOnObstacle2D( resX, resZ, obs );
 
 			if ( c.inside ) {
@@ -2039,8 +2055,8 @@ export function resolveObstacleCollision2D( curX, curZ, nextX, nextZ, obstacles,
 
 					const nx = outX / outLen;
 					const nz = outZ / outLen;
-					resX = c.x + nx * clearance;
-					resZ = c.z + nz * clearance;
+					resX = c.x + nx * effClearance;
+					resZ = c.z + nz * effClearance;
 
 				} else {
 
@@ -2052,7 +2068,7 @@ export function resolveObstacleCollision2D( curX, curZ, nextX, nextZ, obstacles,
 				collided = true;
 				passAdjusted = true;
 
-			} else if ( c.dist < clearance ) {
+			} else if ( c.dist < effClearance ) {
 
 				const ox = resX - c.x;
 				const oz = resZ - c.z;
@@ -2062,8 +2078,8 @@ export function resolveObstacleCollision2D( curX, curZ, nextX, nextZ, obstacles,
 
 					const nx = ox / oLen;
 					const nz = oz / oLen;
-					resX = c.x + nx * clearance;
-					resZ = c.z + nz * clearance;
+					resX = c.x + nx * effClearance;
+					resZ = c.z + nz * effClearance;
 
 				} else {
 
@@ -2072,8 +2088,8 @@ export function resolveObstacleCollision2D( curX, curZ, nextX, nextZ, obstacles,
 					const backLen = Math.hypot( backX, backZ );
 					if ( backLen > 1e-6 ) {
 
-						resX = c.x + ( backX / backLen ) * clearance;
-						resZ = c.z + ( backZ / backLen ) * clearance;
+						resX = c.x + ( backX / backLen ) * effClearance;
+						resZ = c.z + ( backZ / backLen ) * effClearance;
 
 					} else {
 
