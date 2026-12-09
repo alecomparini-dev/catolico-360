@@ -2003,3 +2003,99 @@ export function findEdgeSlideTarget( navMesh, curX, curZ, dx, dz ) {
 
 }
 
+/**
+ * Resolves 2D XZ collision against occluder obstacles, pushing/sliding the target point
+ * outside the obstacle clearance radius so the avatar stops or slides smoothly along edges.
+ */
+export function resolveObstacleCollision2D( curX, curZ, nextX, nextZ, obstacles, clearance ) {
+
+	if ( ! obstacles || obstacles.length === 0 || clearance <= 0 ) {
+
+		return { x: nextX, z: nextZ, collided: false };
+
+	}
+
+	let resX = nextX;
+	let resZ = nextZ;
+	let collided = false;
+
+	// Run two passes to resolve corners where two obstacles meet
+	for ( let pass = 0; pass < 2; pass ++ ) {
+
+		let passAdjusted = false;
+
+		for ( let i = 0; i < obstacles.length; i ++ ) {
+
+			const obs = obstacles[ i ];
+			const c = closestPointOnObstacle2D( resX, resZ, obs );
+
+			if ( c.inside ) {
+
+				const outX = c.x - resX;
+				const outZ = c.z - resZ;
+				const outLen = Math.hypot( outX, outZ );
+
+				if ( outLen > 1e-6 ) {
+
+					const nx = outX / outLen;
+					const nz = outZ / outLen;
+					resX = c.x + nx * clearance;
+					resZ = c.z + nz * clearance;
+
+				} else {
+
+					resX = curX;
+					resZ = curZ;
+
+				}
+
+				collided = true;
+				passAdjusted = true;
+
+			} else if ( c.dist < clearance ) {
+
+				const ox = resX - c.x;
+				const oz = resZ - c.z;
+				const oLen = Math.hypot( ox, oz );
+
+				if ( oLen > 1e-6 ) {
+
+					const nx = ox / oLen;
+					const nz = oz / oLen;
+					resX = c.x + nx * clearance;
+					resZ = c.z + nz * clearance;
+
+				} else {
+
+					const backX = curX - c.x;
+					const backZ = curZ - c.z;
+					const backLen = Math.hypot( backX, backZ );
+					if ( backLen > 1e-6 ) {
+
+						resX = c.x + ( backX / backLen ) * clearance;
+						resZ = c.z + ( backZ / backLen ) * clearance;
+
+					} else {
+
+						resX = curX;
+						resZ = curZ;
+
+					}
+
+				}
+
+				collided = true;
+				passAdjusted = true;
+
+			}
+
+		}
+
+		if ( ! passAdjusted ) break;
+
+	}
+
+	return { x: resX, z: resZ, collided };
+
+}
+

@@ -348,6 +348,7 @@
 				findNavPath,
 				findNearestPointOnNavMesh,
 				findTriangleAtXZ,
+				resolveObstacleCollision2D,
 			} from './floor-pathfinder.js';
 
 			// Cole aqui os pontos exportados quando quiser fixar o chão no código:
@@ -4057,8 +4058,17 @@
 				const step = walkSpeed * speedScale * delta;
 				const curX = avatarRoot.position.x;
 				const curZ = avatarRoot.position.z;
-				const nextX = curX + moveVector.x * step;
-				const nextZ = curZ + moveVector.z * step;
+				const floorY = floorNavMesh ? floorNavMesh.floorY : avatarRoot.position.y;
+				const avatarEffHeight = getAvatarEffectiveHeight( avatarRoot.position );
+				const avatarRadius = getAvatarEffectiveRadius( avatarRoot.position );
+				const obstacleClearance = Math.max( 10, avatarRadius * 1.15 );
+				const obstacles = getOccluderObstaclesForPathfinding( floorY, avatarEffHeight );
+
+				const rawNextX = curX + moveVector.x * step;
+				const rawNextZ = curZ + moveVector.z * step;
+				const resolved = resolveObstacleCollision2D( curX, curZ, rawNextX, rawNextZ, obstacles, obstacleClearance );
+				const nextX = resolved.x;
+				const nextZ = resolved.z;
 
 				// Só move se o ponto continuar em cima da geometria demarcada (com ponte para pequenas frestas e deslize na borda)
 				let hit = findFloorHitAtXZ( nextX, nextZ );
@@ -4084,16 +4094,35 @@
 				if ( ! hit && floorNavMesh ) {
 
 					const slid = findEdgeSlideTarget( floorNavMesh, curX, curZ, nextX - curX, nextZ - curZ );
-					if ( slid ) hit = findFloorHitAtXZ( slid.x, slid.z );
+					if ( slid ) {
+
+						const slidResolved = resolveObstacleCollision2D( curX, curZ, slid.x, slid.z, obstacles, obstacleClearance );
+						if ( ! slidResolved.collided || Math.hypot( slidResolved.x - curX, slidResolved.z - curZ ) > 1e-3 ) {
+
+							hit = findFloorHitAtXZ( slidResolved.x, slidResolved.z );
+
+						}
+
+					}
 
 				}
 
-				if ( ! hit ) hit = findFloorHitAtXZ( nextX, curZ );
-				if ( ! hit ) hit = findFloorHitAtXZ( curX, nextZ );
+				if ( ! hit ) {
+
+					const fallbackX = resolveObstacleCollision2D( curX, curZ, nextX, curZ, obstacles, obstacleClearance );
+					if ( ! fallbackX.collided ) hit = findFloorHitAtXZ( fallbackX.x, fallbackX.z );
+
+				}
+				if ( ! hit ) {
+
+					const fallbackZ = resolveObstacleCollision2D( curX, curZ, curX, nextZ, obstacles, obstacleClearance );
+					if ( ! fallbackZ.collided ) hit = findFloorHitAtXZ( fallbackZ.x, fallbackZ.z );
+
+				}
 
 				const nextPoint = hit ? hit.point : null;
 
-				if ( nextPoint ) {
+				if ( nextPoint && ( Math.hypot( nextPoint.x - curX, nextPoint.z - curZ ) > 1e-4 ) ) {
 
 					const movedDx = nextPoint.x - curX;
 					const movedDz = nextPoint.z - curZ;
