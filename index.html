@@ -210,6 +210,7 @@
 					</label>
 					<select id="occluder-type-select" style="width:100%;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.85);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);">
 						<option value="floor" selected>Bloco no Chão (Extrusão)</option>
+						<option value="silhouette">Silhueta 2D / 3D (Forma Livre)</option>
 					</select>
 				</div>
 
@@ -239,18 +240,34 @@
 				<div id="occluder-silhouette-controls" style="display:none;">
 					<div class="control-row">
 						<label for="occluder-distance-slider">
-							<span>Distância da câmera</span>
+							<span>Distância (Profundidade)</span>
 							<strong id="occluder-distance-value">180</strong>
 						</label>
-						<input id="occluder-distance-slider" type="range" min="40" max="480" step="5" value="180" disabled>
+						<input id="occluder-distance-slider" type="range" min="20" max="800" step="5" value="180" disabled>
+					</div>
+
+					<div class="control-row">
+						<label for="occluder-thickness-slider">
+							<span>Espessura 3D (0 = plano)</span>
+							<strong id="occluder-thickness-value">0</strong>
+						</label>
+						<input id="occluder-thickness-slider" type="range" min="0" max="200" step="2" value="0" disabled>
 					</div>
 
 					<div class="control-row">
 						<label for="occluder-yaw-slider">
-							<span>Ângulo da face (°)</span>
+							<span>Ângulo horizontal (Yaw °)</span>
 							<strong id="occluder-yaw-value">0°</strong>
 						</label>
 						<input id="occluder-yaw-slider" type="range" min="-70" max="70" step="1" value="0" disabled>
+					</div>
+
+					<div class="control-row">
+						<label for="occluder-pitch-slider">
+							<span>Inclinação (Pitch °)</span>
+							<strong id="occluder-pitch-value">0°</strong>
+						</label>
+						<input id="occluder-pitch-slider" type="range" min="-70" max="70" step="1" value="0" disabled>
 					</div>
 				</div>
 
@@ -1874,6 +1891,12 @@
 					planeNormal.applyAxisAngle( new THREE.Vector3( 0, 1, 0 ), THREE.MathUtils.degToRad( block.yawDeg || 0 ) );
 					planeNormal.normalize();
 
+					const pitchAxis = new THREE.Vector3().crossVectors( new THREE.Vector3( 0, 1, 0 ), planeNormal );
+					if ( pitchAxis.lengthSq() < 1e-6 ) pitchAxis.set( 1, 0, 0 );
+					pitchAxis.normalize();
+					planeNormal.applyAxisAngle( pitchAxis, THREE.MathUtils.degToRad( block.pitchDeg || 0 ) );
+					planeNormal.normalize();
+
 					const planePoint = centerDir.clone().multiplyScalar( block.distance );
 					const planeConstant = planePoint.dot( planeNormal );
 
@@ -1888,7 +1911,9 @@
 					}
 
 					const zAxis = planeNormal.clone().normalize();
-					const xAxis = new THREE.Vector3().crossVectors( new THREE.Vector3( 0, 1, 0 ), zAxis ).normalize();
+					const xAxis = new THREE.Vector3().crossVectors( new THREE.Vector3( 0, 1, 0 ), zAxis );
+					if ( xAxis.lengthSq() < 1e-6 ) xAxis.set( 1, 0, 0 );
+					xAxis.normalize();
 					const yAxis = new THREE.Vector3().crossVectors( zAxis, xAxis ).normalize();
 					const basisMatrix = new THREE.Matrix4().makeBasis( xAxis, yAxis, zAxis );
 					const transformMatrix = new THREE.Matrix4().makeTranslation( planePoint.x, planePoint.y, planePoint.z ).multiply( basisMatrix );
@@ -1905,7 +1930,22 @@
 					}
 					shape.closePath();
 
-					const geometry = new THREE.ShapeGeometry( shape );
+					const thickness = typeof block.thickness === 'number' ? Math.max( 0, block.thickness ) : 0;
+					let geometry;
+					if ( thickness > 0 ) {
+
+						geometry = new THREE.ExtrudeGeometry( shape, {
+							depth: thickness,
+							bevelEnabled: false,
+							curveSegments: 1,
+						} );
+						geometry.translate( 0, 0, - thickness );
+
+					} else {
+
+						geometry = new THREE.ShapeGeometry( shape );
+
+					}
 					geometry.applyMatrix4( transformMatrix );
 					geometry.computeVertexNormals();
 					geometry.computeBoundingBox();
@@ -1994,7 +2034,7 @@
 
 				if ( block.type === 'silhouette' ) {
 
-					return `${ block.name } (Recorte, Dist: ${ block.distance }, Âng: ${ block.yawDeg }°)`;
+					return `${ block.name } (Silhueta, Dist: ${ block.distance }, Esp: ${ block.thickness || 0 }, Âng: ${ block.yawDeg }°, Incl: ${ block.pitchDeg || 0 }°)`;
 
 				}
 
@@ -2069,6 +2109,26 @@
 					ui.occluderYawSlider.disabled = ! isSil;
 					ui.occluderYawSlider.value = String( isSil ? selBlock.yawDeg : 0 );
 					ui.occluderYawValue.textContent = `${ isSil ? selBlock.yawDeg : 0 }°`;
+
+				}
+
+				if ( ui.occluderThicknessSlider ) {
+
+					const isSil = hasSel && selBlock.type === 'silhouette';
+					const thickness = isSil && typeof selBlock.thickness === 'number' ? selBlock.thickness : 0;
+					ui.occluderThicknessSlider.disabled = ! isSil;
+					ui.occluderThicknessSlider.value = String( thickness );
+					ui.occluderThicknessValue.textContent = String( thickness );
+
+				}
+
+				if ( ui.occluderPitchSlider ) {
+
+					const isSil = hasSel && selBlock.type === 'silhouette';
+					const pitchDeg = isSil && typeof selBlock.pitchDeg === 'number' ? selBlock.pitchDeg : 0;
+					ui.occluderPitchSlider.disabled = ! isSil;
+					ui.occluderPitchSlider.value = String( pitchDeg );
+					ui.occluderPitchValue.textContent = `${ pitchDeg }°`;
 
 				}
 
@@ -2150,7 +2210,9 @@
 							type: 'silhouette',
 							dirs: item.dirs.map( ( d ) => new THREE.Vector3( d.x, d.y, d.z ).normalize() ),
 							distance: typeof item.distance === 'number' ? item.distance : 180,
+							thickness: typeof item.thickness === 'number' ? item.thickness : 0,
 							yawDeg: typeof item.yawDeg === 'number' ? item.yawDeg : 0,
+							pitchDeg: typeof item.pitchDeg === 'number' ? item.pitchDeg : 0,
 							name: item.name || null,
 						} );
 						added += 1;
@@ -2213,7 +2275,9 @@
 					offsetRadial: typeof config.offsetRadial === 'number' ? config.offsetRadial : 0,
 					offsetLateral: typeof config.offsetLateral === 'number' ? config.offsetLateral : 0,
 					distance: typeof config.distance === 'number' ? config.distance : 180,
+					thickness: typeof config.thickness === 'number' ? config.thickness : 0,
 					yawDeg: typeof config.yawDeg === 'number' ? config.yawDeg : 0,
+					pitchDeg: typeof config.pitchDeg === 'number' ? config.pitchDeg : 0,
 					mesh: null,
 					wireframe: null,
 				};
@@ -2279,7 +2343,7 @@
 
 					if ( Number.isFinite( minDist ) ) {
 
-						return Math.round( THREE.MathUtils.clamp( minDist - 10, 50, 460 ) / 5 ) * 5;
+						return Math.round( THREE.MathUtils.clamp( minDist - 10, 40, 780 ) / 5 ) * 5;
 
 					}
 
@@ -2303,7 +2367,9 @@
 						type: 'silhouette',
 						dirs: pts,
 						distance: estimateOccluderDistance( pts ),
+						thickness: 0,
 						yawDeg: 0,
+						pitchDeg: 0,
 					} );
 
 				} else {
@@ -3048,8 +3114,12 @@
 					occluderSelect: document.getElementById( 'occluder-select' ),
 					occluderDistanceSlider: document.getElementById( 'occluder-distance-slider' ),
 					occluderDistanceValue: document.getElementById( 'occluder-distance-value' ),
+					occluderThicknessSlider: document.getElementById( 'occluder-thickness-slider' ),
+					occluderThicknessValue: document.getElementById( 'occluder-thickness-value' ),
 					occluderYawSlider: document.getElementById( 'occluder-yaw-slider' ),
 					occluderYawValue: document.getElementById( 'occluder-yaw-value' ),
+					occluderPitchSlider: document.getElementById( 'occluder-pitch-slider' ),
+					occluderPitchValue: document.getElementById( 'occluder-pitch-value' ),
 					occluderHeightSlider: document.getElementById( 'occluder-height-slider' ),
 					occluderHeightValue: document.getElementById( 'occluder-height-value' ),
 					occluderWidthSlider: document.getElementById( 'occluder-width-slider' ),
@@ -3221,7 +3291,9 @@
 									name: block.name,
 									type: 'silhouette',
 									distance: block.distance,
+									thickness: typeof block.thickness === 'number' ? block.thickness : 0,
 									yawDeg: block.yawDeg,
+									pitchDeg: typeof block.pitchDeg === 'number' ? block.pitchDeg : 0,
 									dirs: block.dirs.map( ( d ) => ( {
 										x: Number( d.x.toFixed( 6 ) ),
 										y: Number( d.y.toFixed( 6 ) ),
@@ -3282,7 +3354,7 @@
 
 					ui.occluderTypeSelect.addEventListener( 'change', ( e ) => {
 
-						occluderCreateType = 'floor';
+						occluderCreateType = e.target.value === 'silhouette' ? 'silhouette' : 'floor';
 						pendingOccluderPoints = [];
 						clearPendingOccluderVisuals();
 						syncOccluderSelect();
@@ -3327,6 +3399,34 @@
 						if ( ! block || block.type !== 'silhouette' ) return;
 						block.yawDeg = parseFloat( e.target.value );
 						ui.occluderYawValue.textContent = `${ block.yawDeg }°`;
+						rebuildOccluderBlock( selectedOccluderIndex );
+
+					} );
+
+				}
+
+				if ( ui.occluderThicknessSlider ) {
+
+					ui.occluderThicknessSlider.addEventListener( 'input', ( e ) => {
+
+						const block = occluderBlocks[ selectedOccluderIndex ];
+						if ( ! block || block.type !== 'silhouette' ) return;
+						block.thickness = parseFloat( e.target.value );
+						ui.occluderThicknessValue.textContent = String( block.thickness );
+						rebuildOccluderBlock( selectedOccluderIndex );
+
+					} );
+
+				}
+
+				if ( ui.occluderPitchSlider ) {
+
+					ui.occluderPitchSlider.addEventListener( 'input', ( e ) => {
+
+						const block = occluderBlocks[ selectedOccluderIndex ];
+						if ( ! block || block.type !== 'silhouette' ) return;
+						block.pitchDeg = parseFloat( e.target.value );
+						ui.occluderPitchValue.textContent = `${ block.pitchDeg }°`;
 						rebuildOccluderBlock( selectedOccluderIndex );
 
 					} );
