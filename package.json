@@ -2,12 +2,26 @@
   "name": "catolico-360",
   "version": "1.0.0",
   "private": true,
-  "description": "Servidor Node + Express para acessar o Católico 360 na rede local (Wi-Fi)",
+  "description": "Católico 360 — Aplicação 3D/360° com TypeScript, Three.js, Vite e Clean Architecture",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "start": "node server.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
-    "express": "^5.1.0"
+    "express": "^5.1.0",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@types/three": "^0.174.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2",
+    "vitest": "^3.0.8"
   }
 }
