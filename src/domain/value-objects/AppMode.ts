@@ -7,6 +7,7 @@ export interface VisualizationPolicy {
   readonly showInfoBanner: boolean;
   readonly showFloorFill: boolean;
   readonly showFloorEdges: boolean;
+  readonly showWalkPath: boolean;
   readonly showMirrorOutline: boolean;
   readonly showOccluderPreview: boolean;
   readonly initialInteractionMode: InteractionModeType;
@@ -18,6 +19,7 @@ const VIEWER_VISUALIZATION_POLICY: VisualizationPolicy = Object.freeze({
   showInfoBanner: false,
   showFloorFill: false,
   showFloorEdges: false,
+  showWalkPath: false,
   showMirrorOutline: false,
   showOccluderPreview: false,
   initialInteractionMode: 'walk',
@@ -29,6 +31,7 @@ const STUDIO_VISUALIZATION_POLICY: VisualizationPolicy = Object.freeze({
   showInfoBanner: true,
   showFloorFill: true,
   showFloorEdges: true,
+  showWalkPath: true,
   showMirrorOutline: false,
   showOccluderPreview: false,
   initialInteractionMode: 'mark',

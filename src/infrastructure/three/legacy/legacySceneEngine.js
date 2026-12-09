@@ -17,6 +17,7 @@ export function startLegacyScene( options = {} ) {
 		showInfoBanner: true,
 		showFloorFill: true,
 		showFloorEdges: true,
+		showWalkPath: true,
 		showMirrorOutline: false,
 		showOccluderPreview: false,
 		initialInteractionMode: 'mark',
@@ -1552,7 +1553,7 @@ export function startLegacyScene( options = {} ) {
 
 				if ( ! walkPathLine ) return;
 
-				if ( walkPath.length === 0 ) {
+				if ( ! visualization.showWalkPath || walkPath.length === 0 ) {
 
 					walkPathLine.visible = false;
 					clearWalkPathMarkers();

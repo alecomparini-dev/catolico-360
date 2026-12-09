@@ -16,6 +16,7 @@ describe('ResolveAppSessionConfigUseCase', () => {
     expect(config.visualization.showStudioMenu).toBe(false);
     expect(config.visualization.showFloorFill).toBe(false);
     expect(config.visualization.showFloorEdges).toBe(false);
+    expect(config.visualization.showWalkPath).toBe(false);
     expect(config.visualization.initialInteractionMode).toBe('walk');
   });
 
@@ -31,6 +32,7 @@ describe('ResolveAppSessionConfigUseCase', () => {
     expect(config.visualization.showStudioMenu).toBe(true);
     expect(config.visualization.showFloorFill).toBe(true);
     expect(config.visualization.showFloorEdges).toBe(true);
+    expect(config.visualization.showWalkPath).toBe(true);
   });
 
   it('falls back to pathname detection when explicitMode is omitted', () => {
