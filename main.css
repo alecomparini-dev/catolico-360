@@ -308,3 +308,21 @@ body {
 		height: 104px;
 	}
 }
+
+#control-panel .occluder-move-pad {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: 8px;
+	margin-bottom: 10px;
+}
+
+#control-panel .occluder-dpad {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 4px;
+}
+
+#control-panel .occluder-dpad-spacer {
+	pointer-events: none;
+}
