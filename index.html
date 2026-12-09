@@ -1130,14 +1130,41 @@
 
 			}
 
-			function getOccluderObstaclesForPathfinding( floorY, avatarEffHeight ) {
+			const CAMERA_OBSTACLE_RADIUS = 4;
 
-				const enabled = ui && ui.toggleOccluderEnabled ? ui.toggleOccluderEnabled.checked : true;
-				if ( ! enabled || occluderBlocks.length === 0 ) return [];
+			function createCameraObstaclePolygon( camX, camZ, radius = CAMERA_OBSTACLE_RADIUS, segments = 8 ) {
+
+				const points = [];
+				for ( let i = 0; i < segments; i ++ ) {
+
+					const angle = ( i / segments ) * Math.PI * 2;
+					points.push( {
+						x: camX + Math.cos( angle ) * radius,
+						z: camZ + Math.sin( angle ) * radius,
+					} );
+
+				}
+
+				return { type: 'polygon', points };
+
+			}
+
+			function getOccluderObstaclesForPathfinding( floorY, avatarEffHeight ) {
 
 				const obstacles = [];
 				const avatarMinY = floorY - 5;
 				const avatarMaxY = floorY + avatarEffHeight + 5;
+
+				// A câmera 360° também é um obstáculo físico na cena (evita o avatar atravessar a câmera)
+				const camRef = controls ? controls.target : ( camera ? camera.position : null );
+				if ( camRef && camRef.y >= avatarMinY && camRef.y <= avatarMaxY ) {
+
+					obstacles.push( createCameraObstaclePolygon( camRef.x, camRef.z ) );
+
+				}
+
+				const enabled = ui && ui.toggleOccluderEnabled ? ui.toggleOccluderEnabled.checked : true;
+				if ( ! enabled || occluderBlocks.length === 0 ) return obstacles;
 
 				for ( const block of occluderBlocks ) {
 
