@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "startEnvironmentId": "sala",
+  "environments": [
+    {
+      "id": "sala",
+      "name": "Sala Principal",
+      "configPath": "/environments/sala/environment.json"
+    }
+  ],
+  "transitions": []
+}
