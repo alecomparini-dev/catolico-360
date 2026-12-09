@@ -27,6 +27,12 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: true,
+    rollupOptions: {
+      input: {
+        main: path.resolve(rootDir, 'index.html'),
+        studio: path.resolve(rootDir, 'studio.html'),
+      },
+    },
   },
   test: {
     environment: 'node',

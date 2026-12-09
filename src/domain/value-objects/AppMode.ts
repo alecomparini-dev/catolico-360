@@ -1,0 +1,80 @@
+export type AppModeType = 'viewer' | 'studio';
+
+export type InteractionModeType = 'walk' | 'mark' | 'mirror' | 'occluder';
+
+export interface VisualizationPolicy {
+  readonly showStudioMenu: boolean;
+  readonly showInfoBanner: boolean;
+  readonly showFloorFill: boolean;
+  readonly showFloorEdges: boolean;
+  readonly showMirrorOutline: boolean;
+  readonly showOccluderPreview: boolean;
+  readonly initialInteractionMode: InteractionModeType;
+  readonly allowModeSwitching: boolean;
+}
+
+const VIEWER_VISUALIZATION_POLICY: VisualizationPolicy = Object.freeze({
+  showStudioMenu: false,
+  showInfoBanner: false,
+  showFloorFill: false,
+  showFloorEdges: false,
+  showMirrorOutline: false,
+  showOccluderPreview: false,
+  initialInteractionMode: 'walk',
+  allowModeSwitching: false,
+});
+
+const STUDIO_VISUALIZATION_POLICY: VisualizationPolicy = Object.freeze({
+  showStudioMenu: true,
+  showInfoBanner: true,
+  showFloorFill: true,
+  showFloorEdges: true,
+  showMirrorOutline: false,
+  showOccluderPreview: false,
+  initialInteractionMode: 'mark',
+  allowModeSwitching: true,
+});
+
+export class AppMode {
+  static readonly VIEWER = new AppMode('viewer');
+  static readonly STUDIO = new AppMode('studio');
+
+  private constructor(private readonly _type: AppModeType) {}
+
+  static fromType(type: AppModeType): AppMode {
+    return type === 'studio' ? AppMode.STUDIO : AppMode.VIEWER;
+  }
+
+  static fromPathname(pathname: string): AppMode {
+    const normalized = pathname.trim().toLowerCase().replace(/\/+$/, '');
+    const lastSegment = normalized.split('/').pop() ?? '';
+
+    if (lastSegment === 'studio' || lastSegment === 'studio.html') {
+      return AppMode.STUDIO;
+    }
+
+    return AppMode.VIEWER;
+  }
+
+  get type(): AppModeType {
+    return this._type;
+  }
+
+  get isStudio(): boolean {
+    return this._type === 'studio';
+  }
+
+  get isViewer(): boolean {
+    return this._type === 'viewer';
+  }
+
+  get visualizationPolicy(): VisualizationPolicy {
+    return this.isStudio
+      ? STUDIO_VISUALIZATION_POLICY
+      : VIEWER_VISUALIZATION_POLICY;
+  }
+
+  equals(other: AppMode): boolean {
+    return this._type === other._type;
+  }
+}
