@@ -683,6 +683,7 @@
 			let hasMovementReference = false;
 			let lastMovementInputAngle = 0;
 			let pendingInputAngle = 0;
+			let cameraAvoidSide = 0;
 			let pendingAngleHoldTime = 0;
 			let isOrbitDragging = false;
 
@@ -1130,9 +1131,32 @@
 
 			}
 
-			const CAMERA_OBSTACLE_RADIUS = 4;
+			const CAMERA_OBSTACLE_RADIUS = 2.5;
 
-			function createCameraObstaclePolygon( camX, camZ, radius = CAMERA_OBSTACLE_RADIUS, segments = 8 ) {
+			function getCameraPassClearance( avatarRadius ) {
+
+				// Passa bem próximo da câmera (folga segura para cabeça/ombros sem entrar na lente)
+				return Math.max( 16, avatarRadius * 0.78 );
+
+			}
+
+			function isPointUnderCameraZone( point, floorY ) {
+
+				const camRef = controls ? controls.target : ( camera ? camera.position : null );
+				if ( ! camRef || ! point ) return false;
+
+				const avatarEffHeight = getAvatarEffectiveHeight( point );
+				const avatarMinY = floorY - 5;
+				const avatarMaxY = floorY + avatarEffHeight + 5;
+				if ( camRef.y < avatarMinY || camRef.y > avatarMaxY ) return false;
+
+				const avatarRadius = getAvatarEffectiveRadius( point );
+				const forbiddenRadius = CAMERA_OBSTACLE_RADIUS + getCameraPassClearance( avatarRadius );
+				return Math.hypot( point.x - camRef.x, point.z - camRef.z ) < forbiddenRadius;
+
+			}
+
+			function createCameraObstaclePolygon( camX, camZ, clearance, radius = CAMERA_OBSTACLE_RADIUS, segments = 8 ) {
 
 				const points = [];
 				for ( let i = 0; i < segments; i ++ ) {
@@ -1145,11 +1169,11 @@
 
 				}
 
-				return { type: 'polygon', points };
+				return { type: 'polygon', points, clearance };
 
 			}
 
-			function getOccluderObstaclesForPathfinding( floorY, avatarEffHeight ) {
+			function getOccluderObstaclesForPathfinding( floorY, avatarEffHeight, avatarRadius = 0 ) {
 
 				const obstacles = [];
 				const avatarMinY = floorY - 5;
@@ -1159,7 +1183,9 @@
 				const camRef = controls ? controls.target : ( camera ? camera.position : null );
 				if ( camRef && camRef.y >= avatarMinY && camRef.y <= avatarMaxY ) {
 
-					obstacles.push( createCameraObstaclePolygon( camRef.x, camRef.z ) );
+					const effAvatarRadius = avatarRadius > 0 ? avatarRadius : getAvatarEffectiveRadius( avatarRoot.position );
+					const camClearance = getCameraPassClearance( effAvatarRadius );
+					obstacles.push( createCameraObstaclePolygon( camRef.x, camRef.z, camClearance ) );
 
 				}
 
@@ -3129,6 +3155,8 @@
 					if ( hits.length > 0 ) {
 
 						const hit = hits[ 0 ];
+						if ( isPointUnderCameraZone( hit.point, floorNavMesh.floorY ) ) return;
+
 						const midPos = avatarRoot.position.clone().lerp( hit.point, 0.5 );
 						const avatarEffHeight = getAvatarEffectiveHeight( midPos );
 						const avatarRadius = Math.max(
@@ -3137,7 +3165,7 @@
 						);
 						// Folga ("suspiro") = metade da largura do avatar + 35% de margem para braço e ombro
 						const obstacleClearance = avatarRadius * 1.35;
-						const obstacles = getOccluderObstaclesForPathfinding( floorNavMesh.floorY, avatarEffHeight );
+						const obstacles = getOccluderObstaclesForPathfinding( floorNavMesh.floorY, avatarEffHeight, avatarRadius );
 						const path = findNavPath(
 							floorNavMesh,
 							avatarRoot.position,
@@ -4513,6 +4541,7 @@
 
 					hasMovementReference = false;
 					pendingAngleHoldTime = 0;
+					cameraAvoidSide = 0;
 					setAvatarAnimation( 'Idle' );
 					return;
 
@@ -4525,10 +4554,19 @@
 				const avatarEffHeight = getAvatarEffectiveHeight( avatarRoot.position );
 				const avatarRadius = getAvatarEffectiveRadius( avatarRoot.position );
 				const obstacleClearance = Math.max( 10, avatarRadius * 1.15 );
-				const obstacles = getOccluderObstaclesForPathfinding( floorY, avatarEffHeight );
+				const obstacles = getOccluderObstaclesForPathfinding( floorY, avatarEffHeight, avatarRadius );
 
-				const rawNextX = curX + moveVector.x * step;
-				const rawNextZ = curZ + moveVector.z * step;
+				const steeredDir = applySmoothCameraSteering(
+					curX,
+					curZ,
+					moveVector.x,
+					moveVector.z,
+					floorY,
+					avatarEffHeight,
+					avatarRadius
+				);
+				const rawNextX = curX + steeredDir.x * step;
+				const rawNextZ = curZ + steeredDir.z * step;
 				const resolved = resolveObstacleCollision2D( curX, curZ, rawNextX, rawNextZ, obstacles, obstacleClearance );
 				const nextX = resolved.x;
 				const nextZ = resolved.z;
@@ -4609,6 +4647,149 @@
 					setAvatarAnimation( 'Idle' );
 
 				}
+
+			}
+
+			function applySmoothCameraSteering( curX, curZ, dirX, dirZ, floorY, avatarEffHeight, avatarRadius ) {
+
+				const camRef = controls ? controls.target : ( camera ? camera.position : null );
+				if ( ! camRef ) {
+
+					cameraAvoidSide = 0;
+					return { x: dirX, z: dirZ };
+
+				}
+
+				const avatarMinY = floorY - 5;
+				const avatarMaxY = floorY + avatarEffHeight + 5;
+				if ( camRef.y < avatarMinY || camRef.y > avatarMaxY ) {
+
+					cameraAvoidSide = 0;
+					return { x: dirX, z: dirZ };
+
+				}
+
+				const passRadius = CAMERA_OBSTACLE_RADIUS + getCameraPassClearance( avatarRadius );
+				const lookAheadDist = passRadius * 4.0;
+
+				const toCamX = camRef.x - curX;
+				const toCamZ = camRef.z - curZ;
+				const distToCam = Math.hypot( toCamX, toCamZ );
+
+				if ( distToCam < 1e-4 || distToCam > lookAheadDist ) {
+
+					cameraAvoidSide = 0;
+					return { x: dirX, z: dirZ };
+
+				}
+
+				// Projeção da câmera ao longo da direção desejada pelo joystick
+				const forwardDist = toCamX * dirX + toCamZ * dirZ;
+				if ( forwardDist <= 0 ) {
+
+					// Já passou da câmera (ou está se afastando): retoma suavemente a direção normal
+					cameraAvoidSide = 0;
+					return { x: dirX, z: dirZ };
+
+				}
+
+				// Distância lateral da reta de movimento até o centro da câmera
+				const rightX = - dirZ;
+				const rightZ = dirX;
+				const signedLat = toCamX * rightX + toCamZ * rightZ;
+				const absLat = Math.abs( signedLat );
+
+				// Zona de influência lateral um pouco maior que passRadius para iniciar a curva cedo
+				const triggerLat = passRadius * 1.35;
+				if ( absLat >= triggerLat ) {
+
+					cameraAvoidSide = 0;
+					return { x: dirX, z: dirZ };
+
+				}
+
+				// Escolhe o lado do desvio e mantém consistente para evitar oscilação esquerda/direita
+				if ( cameraAvoidSide === 0 ) {
+
+					if ( absLat > 2.5 ) {
+
+						cameraAvoidSide = signedLat > 0 ? - 1 : 1;
+
+					} else {
+
+						const testDist = passRadius * 1.15;
+						const leftOk = Boolean( findFloorHitAtXZ( camRef.x - rightX * testDist, camRef.z - rightZ * testDist ) );
+						const rightOk = Boolean( findFloorHitAtXZ( camRef.x + rightX * testDist, camRef.z + rightZ * testDist ) );
+						if ( rightOk && ! leftOk ) {
+
+							cameraAvoidSide = 1;
+
+						} else if ( leftOk && ! rightOk ) {
+
+							cameraAvoidSide = - 1;
+
+						} else {
+
+							cameraAvoidSide = signedLat >= 0 ? - 1 : 1;
+
+						}
+
+					}
+
+				}
+
+				const ux = toCamX / distToCam;
+				const uz = toCamZ / distToCam;
+				let px = - uz;
+				let pz = ux;
+				if ( px * ( rightX * cameraAvoidSide ) + pz * ( rightZ * cameraAvoidSide ) < 0 ) {
+
+					px = - px;
+					pz = - pz;
+
+				}
+
+				// Direção tangente ao círculo seguro (passRadius) ao redor da câmera
+				let tanX;
+				let tanZ;
+				if ( distToCam > passRadius + 0.5 ) {
+
+					const sinA = Math.min( 0.999, ( passRadius * 1.04 ) / distToCam );
+					const cosA = Math.sqrt( Math.max( 0, 1 - sinA * sinA ) );
+					tanX = ux * cosA + px * sinA;
+					tanZ = uz * cosA + pz * sinA;
+
+				} else {
+
+					tanX = px * 0.96 - ux * 0.28;
+					tanZ = pz * 0.96 - uz * 0.28;
+					const tLen = Math.hypot( tanX, tanZ ) || 1;
+					tanX /= tLen;
+					tanZ /= tLen;
+
+				}
+
+				// Só curva se o vetor atual estiver apontando mais para dentro da câmera do que a tangente
+				const currentDotCam = dirX * ux + dirZ * uz;
+				const tangentDotCam = tanX * ux + tanZ * uz;
+				if ( currentDotCam <= tangentDotCam ) {
+
+					return { x: dirX, z: dirZ };
+
+				}
+
+				const distNorm = Math.max( 0, Math.min( 1, ( lookAheadDist - forwardDist ) / Math.max( 1, lookAheadDist - passRadius ) ) );
+				const distWeight = distNorm * distNorm * ( 3 - 2 * distNorm );
+				const latNorm = Math.max( 0, Math.min( 1, 1 - absLat / triggerLat ) );
+				const latWeight = Math.min( 1, latNorm * 1.35 );
+				const blend = Math.max( distWeight * latWeight, distToCam < passRadius * 1.25 ? 0.85 : 0 );
+
+				const outX = dirX * ( 1 - blend ) + tanX * blend;
+				const outZ = dirZ * ( 1 - blend ) + tanZ * blend;
+				const outLen = Math.hypot( outX, outZ );
+				if ( outLen < 1e-5 ) return { x: tanX, z: tanZ };
+
+				return { x: outX / outLen, z: outZ / outLen };
 
 			}
 
