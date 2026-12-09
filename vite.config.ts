@@ -1,10 +1,12 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { studioApiPlugin } from './vite/studioApiPlugin';
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig({
+  plugins: [studioApiPlugin(rootDir)],
   resolve: {
     alias: {
       '@domain': path.resolve(rootDir, 'src/domain'),

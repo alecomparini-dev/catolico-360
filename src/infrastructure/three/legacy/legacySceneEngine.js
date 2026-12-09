@@ -11,7 +11,7 @@ import {
 } from '../../../../floor-pathfinder.js';
 
 export function startLegacyScene( options = {} ) {
-	const environmentConfig = options.environment || null;
+	let activeEnvironmentConfig = options.environment || null;
 	const visualization = {
 		showStudioMenu: true,
 		showInfoBanner: true,
@@ -344,7 +344,6 @@ export function startLegacyScene( options = {} ) {
 				controls.update();
 
 				setupLights();
-				createPanoramaSphere();
 				createFloorObjects();
 				createMirrorObjects();
 				createOccluderObjects();
@@ -352,46 +351,56 @@ export function startLegacyScene( options = {} ) {
 				setupUi();
 				setupEvents();
 
-				if ( PREDEFINED_OCCLUDER_BLOCKS.length > 0 ) {
+				if ( activeEnvironmentConfig ) {
 
-					loadOccluderBlocksFromData( PREDEFINED_OCCLUDER_BLOCKS );
+					applyEnvironmentConfig( activeEnvironmentConfig );
 
-				}
+				} else {
 
-				if ( PREDEFINED_MIRROR_DIRS.length >= 3 ) {
+					createPanoramaSphere();
 
-					mirrorDirs = PREDEFINED_MIRROR_DIRS.map( ( d ) => new THREE.Vector3( d.x, d.y, d.z ).normalize() );
-					rebuildMirrorGeometry();
+					if ( PREDEFINED_OCCLUDER_BLOCKS.length > 0 ) {
 
-				}
-
-				if ( PREDEFINED_FLOOR_POINTS.length > 0 ) {
-
-					if ( Array.isArray( PREDEFINED_FLOOR_POINTS[ 0 ] ) ) {
-
-						floorPolygons = PREDEFINED_FLOOR_POINTS
-							.filter( ( poly ) => Array.isArray( poly ) && poly.length >= 3 )
-							.map( ( poly ) => poly.map( ( p ) => p.clone() ) );
-
-					} else if ( PREDEFINED_FLOOR_POINTS.length >= 3 ) {
-
-						floorPolygons = [ PREDEFINED_FLOOR_POINTS.map( ( p ) => p.clone() ) ];
+						loadOccluderBlocksFromData( PREDEFINED_OCCLUDER_BLOCKS );
 
 					}
 
-					if ( floorPolygons.length > 0 ) {
+					if ( PREDEFINED_MIRROR_DIRS.length >= 3 ) {
 
-						rebuildFloorGeometry( true );
+						mirrorDirs = PREDEFINED_MIRROR_DIRS.map( ( d ) => new THREE.Vector3( d.x, d.y, d.z ).normalize() );
+						rebuildMirrorGeometry();
+
+					}
+
+					if ( PREDEFINED_FLOOR_POINTS.length > 0 ) {
+
+						if ( Array.isArray( PREDEFINED_FLOOR_POINTS[ 0 ] ) ) {
+
+							floorPolygons = PREDEFINED_FLOOR_POINTS
+								.filter( ( poly ) => Array.isArray( poly ) && poly.length >= 3 )
+								.map( ( poly ) => poly.map( ( p ) => p.clone() ) );
+
+						} else if ( PREDEFINED_FLOOR_POINTS.length >= 3 ) {
+
+							floorPolygons = [ PREDEFINED_FLOOR_POINTS.map( ( p ) => p.clone() ) ];
+
+						}
+
+						if ( floorPolygons.length > 0 ) {
+
+							rebuildFloorGeometry( true );
+
+						} else {
+
+							updateUiStatus();
+
+						}
 
 					} else {
 
 						updateUiStatus();
 
 					}
-
-				} else {
-
-					updateUiStatus();
 
 				}
 
@@ -420,26 +429,56 @@ export function startLegacyScene( options = {} ) {
 
 			}
 
-			function createPanoramaSphere() {
+			function disposePanoramaSphere() {
+
+				if ( ! sphereMesh ) return;
+
+				scene.remove( sphereMesh );
+				if ( sphereMesh.geometry ) sphereMesh.geometry.dispose();
+				if ( Array.isArray( sphereMesh.material ) ) {
+
+					for ( const mat of sphereMesh.material ) {
+
+						if ( mat.map ) mat.map.dispose();
+						mat.dispose();
+
+					}
+
+				} else if ( sphereMesh.material ) {
+
+					if ( sphereMesh.material.map ) sphereMesh.material.map.dispose();
+					sphereMesh.material.dispose();
+
+				}
+
+				sphereMesh = null;
+
+			}
+
+			function createPanoramaSphere( panoramaOverride = null, cacheBuster = null ) {
+
+				disposePanoramaSphere();
 
 				const textureLoader = new THREE.TextureLoader();
 				const faces = [ 'px', 'nx', 'py', 'ny', 'pz', 'nz' ];
 				const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
-				const envId = environmentConfig && environmentConfig.id ? environmentConfig.id : 'sala';
-				const rawPath = environmentConfig && environmentConfig.panorama && environmentConfig.panorama.path
-					? environmentConfig.panorama.path
+				const envId = activeEnvironmentConfig && activeEnvironmentConfig.id ? activeEnvironmentConfig.id : 'sala';
+				const panorama = panoramaOverride || ( activeEnvironmentConfig && activeEnvironmentConfig.panorama ) || null;
+				const rawPath = panorama && panorama.path
+					? panorama.path
 					: `/environments/${ envId }/cubemap`;
 				const cubemapBasePath = rawPath.replace( /\/+$/, '' );
-				const cubemapFormat = environmentConfig && environmentConfig.panorama && environmentConfig.panorama.format
-					? environmentConfig.panorama.format
+				const cubemapFormat = panorama && panorama.format
+					? panorama.format
 					: 'webp';
-				const panoramaRadius = environmentConfig && environmentConfig.panorama && environmentConfig.panorama.sphereRadius
-					? environmentConfig.panorama.sphereRadius
+				const panoramaRadius = panorama && panorama.sphereRadius
+					? panorama.sphereRadius
 					: SPHERE_RADIUS;
+				const suffix = cacheBuster ? `?v=${ cacheBuster }` : '';
 
 				const materials = faces.map( ( face ) => {
 
-					const texture = textureLoader.load( `${ cubemapBasePath }/${ face }.${ cubemapFormat }` );
+					const texture = textureLoader.load( `${ cubemapBasePath }/${ face }.${ cubemapFormat }${ suffix }` );
 					texture.colorSpace = THREE.SRGBColorSpace;
 					texture.anisotropy = maxAnisotropy;
 					return new THREE.MeshBasicMaterial( { map: texture, depthWrite: false } );
@@ -453,6 +492,299 @@ export function startLegacyScene( options = {} ) {
 				sphereMesh = new THREE.Mesh( boxGeometry, materials );
 				sphereMesh.renderOrder = - 1;
 				scene.add( sphereMesh );
+
+			}
+
+			function syncStudioSlidersFromState() {
+
+				if ( ! ui ) return;
+
+				if ( ui.fovSlider ) {
+
+					ui.fovSlider.value = String( Math.round( camera.fov ) );
+
+				}
+				if ( ui.fovValue ) {
+
+					ui.fovValue.textContent = `${ Math.round( camera.fov ) }°`;
+
+				}
+
+				if ( ui.avatarHeightSlider ) ui.avatarHeightSlider.value = String( avatarHeight );
+				if ( ui.avatarHeightValue ) ui.avatarHeightValue.textContent = String( avatarHeight );
+
+				if ( ui.avatarPerspectiveSlider ) ui.avatarPerspectiveSlider.value = String( avatarPerspectiveCompPct );
+				if ( ui.avatarPerspectiveValue ) ui.avatarPerspectiveValue.textContent = `${ avatarPerspectiveCompPct }%`;
+
+				if ( ui.avatarSpeedSlider ) ui.avatarSpeedSlider.value = String( walkSpeed );
+				if ( ui.avatarSpeedValue ) ui.avatarSpeedValue.textContent = String( walkSpeed );
+
+				if ( ui.cameraFollowHeightSlider ) ui.cameraFollowHeightSlider.value = String( cameraFollowHeightPct );
+				if ( ui.cameraFollowHeightValue ) ui.cameraFollowHeightValue.textContent = `${ cameraFollowHeightPct }%`;
+
+				if ( ui.mirrorDistanceSlider ) ui.mirrorDistanceSlider.value = String( mirrorDistance );
+				if ( ui.mirrorDistanceValue ) ui.mirrorDistanceValue.textContent = String( mirrorDistance );
+
+				if ( ui.mirrorYawSlider ) ui.mirrorYawSlider.value = String( mirrorYawDeg );
+				if ( ui.mirrorYawValue ) ui.mirrorYawValue.textContent = `${ mirrorYawDeg }°`;
+
+				if ( ui.mirrorOpacitySlider ) ui.mirrorOpacitySlider.value = String( Math.round( mirrorOpacity * 100 ) );
+				if ( ui.mirrorOpacityValue ) ui.mirrorOpacityValue.textContent = `${ Math.round( mirrorOpacity * 100 ) }%`;
+
+			}
+
+			function applyEnvironmentConfig( env, cacheBuster = null ) {
+
+				if ( ! env ) return;
+
+				activeEnvironmentConfig = env;
+				createPanoramaSphere( env.panorama, cacheBuster );
+
+				// Camera
+				if ( env.camera ) {
+
+					if ( typeof env.camera.defaultFov === 'number' ) {
+
+						camera.fov = THREE.MathUtils.clamp( env.camera.defaultFov, MIN_FOV, MAX_FOV );
+						camera.updateProjectionMatrix();
+
+					}
+					if ( env.camera.initialPosition ) {
+
+						camera.position.set(
+							env.camera.initialPosition.x,
+							env.camera.initialPosition.y,
+							env.camera.initialPosition.z
+						);
+
+					}
+					if ( env.camera.initialTarget ) {
+
+						controls.target.set(
+							env.camera.initialTarget.x,
+							env.camera.initialTarget.y,
+							env.camera.initialTarget.z
+						);
+
+					}
+					controls.update();
+
+				}
+
+				// Avatar calibration
+				if ( env.avatarCalibration ) {
+
+					if ( typeof env.avatarCalibration.height === 'number' ) avatarHeight = env.avatarCalibration.height;
+					if ( typeof env.avatarCalibration.perspectiveCompPct === 'number' ) avatarPerspectiveCompPct = env.avatarCalibration.perspectiveCompPct;
+					if ( typeof env.avatarCalibration.walkSpeed === 'number' ) walkSpeed = env.avatarCalibration.walkSpeed;
+					if ( typeof env.avatarCalibration.cameraFollowHeightPct === 'number' ) cameraFollowHeightPct = env.avatarCalibration.cameraFollowHeightPct;
+
+				}
+
+				// Occluders
+				clearAllOccluders();
+				if ( Array.isArray( env.occluders ) && env.occluders.length > 0 ) {
+
+					loadOccluderBlocksFromData( env.occluders );
+
+				}
+
+				// Mirrors
+				pendingMirrorDirs = [];
+				mirrorDirs = [];
+				clearPendingMirrorVisuals();
+				disposeMirrorMesh();
+
+				if ( Array.isArray( env.mirrors ) && env.mirrors.length > 0 ) {
+
+					const primaryMirror = env.mirrors[ 0 ];
+					if ( typeof primaryMirror.distance === 'number' ) mirrorDistance = primaryMirror.distance;
+					if ( typeof primaryMirror.yawDeg === 'number' ) mirrorYawDeg = primaryMirror.yawDeg;
+					if ( typeof primaryMirror.opacity === 'number' ) mirrorOpacity = primaryMirror.opacity;
+					if ( ui && ui.toggleMirror && typeof primaryMirror.enabled === 'boolean' ) {
+
+						ui.toggleMirror.checked = primaryMirror.enabled;
+
+					}
+					if ( Array.isArray( primaryMirror.dirs ) && primaryMirror.dirs.length >= 3 ) {
+
+						mirrorDirs = primaryMirror.dirs.map( ( d ) => new THREE.Vector3( d.x, d.y, d.z ).normalize() );
+						rebuildMirrorGeometry();
+
+					}
+
+				}
+
+				// Floor
+				pendingPoints = [];
+				clearPendingVisuals();
+				clearWalkNavigation();
+
+				const rawPolygons = env.floor && Array.isArray( env.floor.polygons ) ? env.floor.polygons : [];
+				floorPolygons = rawPolygons
+					.filter( ( poly ) => Array.isArray( poly ) && poly.length >= 3 )
+					.map( ( poly ) => poly.map( ( p ) => new THREE.Vector3( p.x, p.y, p.z ) ) );
+
+				rebuildFloorGeometry( floorPolygons.length > 0 );
+
+				// Position avatar at default spawn point if available
+				if ( Array.isArray( env.spawnPoints ) && env.spawnPoints.length > 0 ) {
+
+					const spawn = env.spawnPoints.find( ( s ) => s.id === 'default' ) || env.spawnPoints[ 0 ];
+					if ( spawn && spawn.avatar && spawn.avatar.position ) {
+
+						avatarRoot.position.set(
+							spawn.avatar.position.x,
+							spawn.avatar.position.y,
+							spawn.avatar.position.z
+						);
+						if ( typeof spawn.avatar.yawDeg === 'number' ) {
+
+							avatarRoot.rotation.y = THREE.MathUtils.degToRad( spawn.avatar.yawDeg );
+
+						}
+
+					}
+
+				}
+
+				syncStudioSlidersFromState();
+				updateUiStatus();
+
+			}
+
+			function roundCoord( value, digits = 3 ) {
+
+				const factor = Math.pow( 10, digits );
+				return Math.round( value * factor ) / factor;
+
+			}
+
+			function captureEnvironmentSnapshot( baseEnv ) {
+
+				const base = baseEnv || activeEnvironmentConfig;
+				const floorY = floorPolygons.length > 0
+					? floorPolygons[ 0 ][ 0 ].y
+					: ( base && base.floor ? base.floor.y : DEFAULT_FLOOR_Y );
+
+				const serializedPolygons = floorPolygons.map( ( poly ) =>
+					poly.map( ( p ) => ( {
+						x: roundCoord( p.x, 6 ),
+						y: roundCoord( p.y, 6 ),
+						z: roundCoord( p.z, 6 ),
+					} ) )
+				);
+
+				const existingMirror = base && Array.isArray( base.mirrors ) && base.mirrors.length > 0
+					? base.mirrors[ 0 ]
+					: null;
+
+				const serializedMirrors = mirrorDirs.length >= 3
+					? [ {
+						id: existingMirror && existingMirror.id ? existingMirror.id : 'mirror-1',
+						name: existingMirror && existingMirror.name ? existingMirror.name : 'Espelho Principal',
+						enabled: ui && ui.toggleMirror ? Boolean( ui.toggleMirror.checked ) : true,
+						distance: mirrorDistance,
+						yawDeg: mirrorYawDeg,
+						opacity: roundCoord( mirrorOpacity, 3 ),
+						dirs: mirrorDirs.map( ( d ) => ( {
+							x: roundCoord( d.x, 6 ),
+							y: roundCoord( d.y, 6 ),
+							z: roundCoord( d.z, 6 ),
+						} ) ),
+					} ]
+					: [];
+
+				const serializedOccluders = occluderBlocks.map( ( block, index ) => {
+
+					const id = `occluder-${ index + 1 }`;
+					if ( block.type === 'silhouette' ) {
+
+						return {
+							id,
+							name: block.name || `Bloco ${ index + 1 }`,
+							type: 'silhouette',
+							distance: block.distance,
+							thickness: block.thickness,
+							yawDeg: block.yawDeg,
+							pitchDeg: block.pitchDeg,
+							dirs: ( block.dirs || [] ).map( ( d ) => ( {
+								x: roundCoord( d.x, 6 ),
+								y: roundCoord( d.y, 6 ),
+								z: roundCoord( d.z, 6 ),
+							} ) ),
+						};
+
+					}
+
+					return {
+						id,
+						name: block.name || `Bloco ${ index + 1 }`,
+						type: 'floor',
+						height: block.height,
+						widthScale: block.widthScale,
+						baseOffset: block.baseOffset,
+						offsetRadial: block.offsetRadial,
+						offsetLateral: block.offsetLateral,
+						points: ( block.points || [] ).map( ( p ) => ( {
+							x: roundCoord( p.x, 3 ),
+							y: roundCoord( p.y, 3 ),
+							z: roundCoord( p.z, 3 ),
+						} ) ),
+					};
+
+				} );
+
+				const baseSpawnPoints = base && Array.isArray( base.spawnPoints ) && base.spawnPoints.length > 0
+					? base.spawnPoints
+					: [ {
+						id: 'default',
+						label: 'Ponto Inicial',
+						avatar: { position: { x: 0, y: floorY, z: 80 }, yawDeg: 0 },
+						camera: { yawDeg: 0, pitchDeg: - 10, fov: Math.round( camera.fov ) },
+					} ];
+
+				const updatedSpawnPoints = baseSpawnPoints.map( ( sp ) => {
+
+					if ( sp.id !== 'default' ) return sp;
+					return {
+						...sp,
+						avatar: {
+							position: {
+								x: roundCoord( avatarRoot.position.x, 3 ),
+								y: roundCoord( floorY, 3 ),
+								z: roundCoord( avatarRoot.position.z, 3 ),
+							},
+							yawDeg: roundCoord( THREE.MathUtils.radToDeg( avatarRoot.rotation.y ), 2 ),
+						},
+						camera: {
+							...sp.camera,
+							fov: Math.round( camera.fov ),
+						},
+					};
+
+				} );
+
+				return {
+					...base,
+					camera: {
+						...base.camera,
+						defaultFov: Math.round( camera.fov ),
+					},
+					floor: {
+						y: roundCoord( floorY, 3 ),
+						polygons: serializedPolygons,
+					},
+					mirrors: serializedMirrors,
+					occluders: serializedOccluders,
+					avatarCalibration: {
+						height: avatarHeight,
+						perspectiveCompPct: avatarPerspectiveCompPct,
+						walkSpeed,
+						cameraFollowHeightPct,
+					},
+					spawnPoints: updatedSpawnPoints,
+				};
 
 			}
 
@@ -3701,69 +4033,77 @@ export function startLegacyScene( options = {} ) {
 
 				} );
 
-				ui.copyPointsBtn.addEventListener( 'click', async () => {
+				if ( ui.copyPointsBtn && ui.pointsOutput ) {
 
-					const text = ui.pointsOutput.value.trim();
-					if ( ! text ) return;
+					ui.copyPointsBtn.addEventListener( 'click', async () => {
 
-					try {
+						const text = ui.pointsOutput.value.trim();
+						if ( ! text ) return;
 
-						await navigator.clipboard.writeText( text );
-						const orig = ui.copyPointsBtn.textContent;
-						ui.copyPointsBtn.textContent = 'Copiado!';
-						setTimeout( () => {
+						try {
 
-							ui.copyPointsBtn.textContent = orig;
+							await navigator.clipboard.writeText( text );
+							const orig = ui.copyPointsBtn.textContent;
+							ui.copyPointsBtn.textContent = 'Copiado!';
+							setTimeout( () => {
 
-						}, 1400 );
+								ui.copyPointsBtn.textContent = orig;
 
-					} catch {
+							}, 1400 );
 
-						ui.pointsOutput.select();
+						} catch {
 
-					}
+							ui.pointsOutput.select();
 
-				} );
+						}
 
-				if ( ui.plotTargetSelect ) {
+					} );
+
+				}
+
+				if ( ui.plotTargetSelect && ui.pointsOutput ) {
 
 					ui.plotTargetSelect.addEventListener( 'change', () => {
 
 						ui.pointsOutput.placeholder = ui.plotTargetSelect.value === 'occluders'
-							? 'Cole aqui o JSON dos Blocos 3D (Copiado por "Copiar Blocos") e clique em Plotar Colados...'
+							? 'Cole aqui o JSON dos Blocos 3D e clique em Plotar Colados...'
 							: 'Clique nos pontos do chão e clique em Gerar Chão (ou Enter)...';
 
 					} );
 
 				}
 
-				ui.applyPointsBtn.addEventListener( 'click', () => {
+				if ( ui.applyPointsBtn && ui.pointsOutput ) {
 
-					const target = ui.plotTargetSelect ? ui.plotTargetSelect.value : 'floor';
+					ui.applyPointsBtn.addEventListener( 'click', () => {
 
-					if ( target === 'occluders' ) {
+						const target = ui.plotTargetSelect ? ui.plotTargetSelect.value : 'floor';
 
-						const items = parseOccluderBlocksFromText( ui.pointsOutput.value );
-						if ( items.length === 0 ) return;
+						if ( target === 'occluders' ) {
 
-						clearAllOccluders();
-						loadOccluderBlocksFromData( items );
-						return;
+							const items = parseOccluderBlocksFromText( ui.pointsOutput.value );
+							if ( items.length === 0 ) return;
 
-					}
+							clearAllOccluders();
+							loadOccluderBlocksFromData( items );
+							return;
 
-					const parsedPolygons = parsePolygonsFromText( ui.pointsOutput.value );
-					if ( parsedPolygons.length === 0 ) return;
+						}
 
-					const floorY = parsedPolygons[ 0 ][ 0 ].y;
-					floorPolygons = parsedPolygons.map( ( poly ) =>
-						poly.map( ( p ) => new THREE.Vector3( p.x, floorY, p.z ) )
-					);
-					pendingPoints = [];
-					clearPendingVisuals();
-					rebuildFloorGeometry( true );
+						const parsedPolygons = parsePolygonsFromText( ui.pointsOutput.value );
+						if ( parsedPolygons.length === 0 ) return;
 
-				} );
+						const floorY = parsedPolygons[ 0 ][ 0 ].y;
+						floorPolygons = parsedPolygons.map( ( poly ) =>
+							poly.map( ( p ) => new THREE.Vector3( p.x, floorY, p.z ) )
+						);
+						pendingPoints = [];
+						clearPendingVisuals();
+						rebuildFloorGeometry( true );
+
+					} );
+
+				}
 
 			}
 
@@ -4565,4 +4905,27 @@ export function startLegacyScene( options = {} ) {
 				renderer.render( scene, camera );
 
 			}
+
+			return {
+				loadEnvironment( env, cacheBuster ) {
+
+					applyEnvironmentConfig( env, cacheBuster );
+
+				},
+				reloadPanorama( panorama, cacheBuster ) {
+
+					if ( activeEnvironmentConfig ) {
+
+						activeEnvironmentConfig = { ...activeEnvironmentConfig, panorama };
+
+					}
+					createPanoramaSphere( panorama, cacheBuster );
+
+				},
+				captureEnvironmentSnapshot( baseEnv ) {
+
+					return captureEnvironmentSnapshot( baseEnv );
+
+				},
+			};
 }

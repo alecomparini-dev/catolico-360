@@ -34,3 +34,18 @@ export class SpawnPointNotFoundError extends DomainError {
     );
   }
 }
+
+export class DuplicateEnvironmentError extends DomainError {
+  constructor(environmentId: string) {
+    super(
+      'DUPLICATE_ENVIRONMENT',
+      `Já existe um ambiente com o ID "${environmentId}".`,
+    );
+  }
+}
+
+export class PanoramaProcessingError extends DomainError {
+  constructor(message: string) {
+    super('PANORAMA_PROCESSING_ERROR', message);
+  }
+}

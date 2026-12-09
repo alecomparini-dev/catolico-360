@@ -13,7 +13,7 @@ export class HttpTourRepository implements ITourRepository {
 
   async load(): Promise<Result<TourConfig, DomainError>> {
     try {
-      const response = await this.fetcher(this.tourConfigPath);
+      const response = await this.fetcher(this.tourConfigPath, { cache: 'no-store' });
       if (!response.ok) {
         return err(
           new InvalidEnvironmentError(
