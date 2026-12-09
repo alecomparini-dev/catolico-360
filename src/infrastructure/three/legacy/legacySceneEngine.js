@@ -4033,69 +4033,77 @@ export function startLegacyScene( options = {} ) {
 
 				} );
 
-				ui.copyPointsBtn.addEventListener( 'click', async () => {
+				if ( ui.copyPointsBtn && ui.pointsOutput ) {
 
-					const text = ui.pointsOutput.value.trim();
-					if ( ! text ) return;
+					ui.copyPointsBtn.addEventListener( 'click', async () => {
 
-					try {
+						const text = ui.pointsOutput.value.trim();
+						if ( ! text ) return;
 
-						await navigator.clipboard.writeText( text );
-						const orig = ui.copyPointsBtn.textContent;
-						ui.copyPointsBtn.textContent = 'Copiado!';
-						setTimeout( () => {
+						try {
 
-							ui.copyPointsBtn.textContent = orig;
+							await navigator.clipboard.writeText( text );
+							const orig = ui.copyPointsBtn.textContent;
+							ui.copyPointsBtn.textContent = 'Copiado!';
+							setTimeout( () => {
 
-						}, 1400 );
+								ui.copyPointsBtn.textContent = orig;
 
-					} catch {
+							}, 1400 );
 
-						ui.pointsOutput.select();
+						} catch {
 
-					}
+							ui.pointsOutput.select();
 
-				} );
+						}
 
-				if ( ui.plotTargetSelect ) {
+					} );
+
+				}
+
+				if ( ui.plotTargetSelect && ui.pointsOutput ) {
 
 					ui.plotTargetSelect.addEventListener( 'change', () => {
 
 						ui.pointsOutput.placeholder = ui.plotTargetSelect.value === 'occluders'
-							? 'Cole aqui o JSON dos Blocos 3D (Copiado por "Copiar Blocos") e clique em Plotar Colados...'
+							? 'Cole aqui o JSON dos Blocos 3D e clique em Plotar Colados...'
 							: 'Clique nos pontos do chão e clique em Gerar Chão (ou Enter)...';
 
 					} );
 
 				}
 
-				ui.applyPointsBtn.addEventListener( 'click', () => {
+				if ( ui.applyPointsBtn && ui.pointsOutput ) {
 
-					const target = ui.plotTargetSelect ? ui.plotTargetSelect.value : 'floor';
+					ui.applyPointsBtn.addEventListener( 'click', () => {
 
-					if ( target === 'occluders' ) {
+						const target = ui.plotTargetSelect ? ui.plotTargetSelect.value : 'floor';
 
-						const items = parseOccluderBlocksFromText( ui.pointsOutput.value );
-						if ( items.length === 0 ) return;
+						if ( target === 'occluders' ) {
 
-						clearAllOccluders();
-						loadOccluderBlocksFromData( items );
-						return;
+							const items = parseOccluderBlocksFromText( ui.pointsOutput.value );
+							if ( items.length === 0 ) return;
 
-					}
+							clearAllOccluders();
+							loadOccluderBlocksFromData( items );
+							return;
 
-					const parsedPolygons = parsePolygonsFromText( ui.pointsOutput.value );
-					if ( parsedPolygons.length === 0 ) return;
+						}
 
-					const floorY = parsedPolygons[ 0 ][ 0 ].y;
-					floorPolygons = parsedPolygons.map( ( poly ) =>
-						poly.map( ( p ) => new THREE.Vector3( p.x, floorY, p.z ) )
-					);
-					pendingPoints = [];
-					clearPendingVisuals();
-					rebuildFloorGeometry( true );
+						const parsedPolygons = parsePolygonsFromText( ui.pointsOutput.value );
+						if ( parsedPolygons.length === 0 ) return;
 
-				} );
+						const floorY = parsedPolygons[ 0 ][ 0 ].y;
+						floorPolygons = parsedPolygons.map( ( poly ) =>
+							poly.map( ( p ) => new THREE.Vector3( p.x, floorY, p.z ) )
+						);
+						pendingPoints = [];
+						clearPendingVisuals();
+						rebuildFloorGeometry( true );
+
+					} );
+
+				}
 
 			}
 
