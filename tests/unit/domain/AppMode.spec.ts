@@ -23,6 +23,7 @@ describe('AppMode', () => {
     expect(policy.showInfoBanner).toBe(false);
     expect(policy.showFloorFill).toBe(false);
     expect(policy.showFloorEdges).toBe(false);
+    expect(policy.showWalkPath).toBe(false);
     expect(policy.showMirrorOutline).toBe(false);
     expect(policy.showOccluderPreview).toBe(false);
     expect(policy.initialInteractionMode).toBe('walk');
@@ -38,6 +39,7 @@ describe('AppMode', () => {
     expect(policy.showInfoBanner).toBe(true);
     expect(policy.showFloorFill).toBe(true);
     expect(policy.showFloorEdges).toBe(true);
+    expect(policy.showWalkPath).toBe(true);
     expect(policy.initialInteractionMode).toBe('mark');
     expect(policy.allowModeSwitching).toBe(true);
   });

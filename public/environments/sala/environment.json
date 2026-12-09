@@ -9,7 +9,7 @@
     "sphereRadius": 500
   },
   "camera": {
-    "defaultFov": 90,
+    "defaultFov": 80,
     "minFov": 20,
     "maxFov": 90,
     "minPolarAngleDeg": 45,
@@ -720,16 +720,16 @@
       "label": "Centro da Sala",
       "avatar": {
         "position": {
-          "x": 140.616,
+          "x": -155.898,
           "y": -150,
-          "z": -44.41
+          "z": 437.332
         },
-        "yawDeg": 144.24
+        "yawDeg": 328.67
       },
       "camera": {
         "yawDeg": 140,
         "pitchDeg": -12,
-        "fov": 90
+        "fov": 80
       }
     }
   ]
