@@ -4,11 +4,21 @@ import { CreateEnvironmentUseCase } from '@application/use-cases/studio/CreateEn
 import { ReplacePanoramaUseCase } from '@application/use-cases/studio/ReplacePanoramaUseCase';
 import { SaveEnvironmentUseCase } from '@application/use-cases/studio/SaveEnvironmentUseCase';
 import { SwitchEnvironmentUseCase } from '@application/use-cases/studio/SwitchEnvironmentUseCase';
+import type { EnvironmentConfig } from '@domain/entities/Environment';
+import type { TourConfig } from '@domain/entities/TourGraph';
+import type { IEnvironmentWriter } from '@domain/repositories/IEnvironmentRepository';
+import type { ITourWriter } from '@domain/repositories/ITourRepository';
+import { buildEnvironmentConfigPath } from '@domain/services/EnvironmentFactory';
 import type { AppModeType } from '@domain/value-objects/AppMode';
+import { CachedEnvironmentRepository } from '@infrastructure/repositories/CachedEnvironmentRepository';
+import { CachedTourRepository } from '@infrastructure/repositories/CachedTourRepository';
 import { HttpEnvironmentRepository } from '@infrastructure/repositories/HttpEnvironmentRepository';
 import { HttpPanoramaProcessor } from '@infrastructure/repositories/HttpPanoramaProcessor';
 import { HttpStudioEnvironmentWriter } from '@infrastructure/repositories/HttpStudioEnvironmentWriter';
-import { HttpTourRepository } from '@infrastructure/repositories/HttpTourRepository';
+import {
+  DEFAULT_TOUR_CONFIG_PATH,
+  HttpTourRepository,
+} from '@infrastructure/repositories/HttpTourRepository';
 import { HttpTourWriter } from '@infrastructure/repositories/HttpTourWriter';
 import { LegacySceneEngineAdapter } from '@infrastructure/three/legacy/LegacySceneEngineAdapter';
 import { StudioEnvironmentController } from '@presentation/controllers/StudioEnvironmentController';
@@ -25,8 +35,13 @@ export async function bootstrapApp(explicitMode?: AppModeType): Promise<void> {
   const appShellView = new AppShellView(document);
   appShellView.applySessionConfig(sessionConfig);
 
-  const tourRepository = new HttpTourRepository();
-  const environmentRepository = new HttpEnvironmentRepository();
+  const fetchCacheMode: RequestCache = sessionConfig.isStudio ? 'no-store' : 'default';
+  const tourRepository = new CachedTourRepository(
+    new HttpTourRepository(DEFAULT_TOUR_CONFIG_PATH, fetch.bind(globalThis), fetchCacheMode),
+  );
+  const environmentRepository = new CachedEnvironmentRepository(
+    new HttpEnvironmentRepository(fetch.bind(globalThis), fetchCacheMode),
+  );
   const loadInitialEnvironment = new LoadInitialEnvironmentUseCase(
     tourRepository,
     environmentRepository,
@@ -46,14 +61,35 @@ export async function bootstrapApp(explicitMode?: AppModeType): Promise<void> {
   );
 
   if (sessionConfig.isStudio && environmentResult.ok) {
+    // Atendido pelo CachedTourRepository sem segundo fetch HTTP
     const tourResult = await tourRepository.load();
     if (!tourResult.ok) {
       console.error('[Católico 360] Falha ao carregar tour.json no Studio:', tourResult.error.message);
       return;
     }
 
-    const environmentWriter = new HttpStudioEnvironmentWriter();
-    const tourWriter = new HttpTourWriter();
+    const rawEnvironmentWriter = new HttpStudioEnvironmentWriter();
+    const environmentWriter: IEnvironmentWriter = {
+      async save(environment: EnvironmentConfig) {
+        const result = await rawEnvironmentWriter.save(environment);
+        if (result.ok) {
+          environmentRepository.prime(buildEnvironmentConfigPath(environment.id), environment);
+        }
+        return result;
+      },
+    };
+
+    const rawTourWriter = new HttpTourWriter();
+    const tourWriter: ITourWriter = {
+      async save(tour: TourConfig) {
+        const result = await rawTourWriter.save(tour);
+        if (result.ok) {
+          tourRepository.prime(tour);
+        }
+        return result;
+      },
+    };
+
     const panoramaProcessor = new HttpPanoramaProcessor();
 
     const studioView = new StudioEnvironmentView(document);
