@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { CubemapTextureCache } from '../panorama/CubemapTextureCache';
 import {
 	buildNavMeshFromGeometryData,
 	findEdgeSlideTarget,
@@ -11,6 +12,20 @@ import {
 } from '../../../../floor-pathfinder.js';
 
 export function startLegacyScene( options = {} ) {
+	const cubemapCache = new CubemapTextureCache( { maxEnvironments: 6 } );
+	const isCoarsePointer = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+		? window.matchMedia( '(pointer: coarse)' ).matches
+		: false;
+	const MAX_PIXEL_RATIO = isCoarsePointer ? 1.5 : 2;
+	const MIRROR_RT_SCALE = 0.5;
+	const MIRROR_RT_MAX_SIZE = 1024;
+	const MIRROR_RT_SAMPLES = isCoarsePointer ? 0 : 2;
+	const WORLD_UP = new THREE.Vector3( 0, 1, 0 );
+	const floorRayOrigin = new THREE.Vector3();
+	const followTargetPos = new THREE.Vector3();
+	const followCurrentDir = new THREE.Vector3();
+	const followDesiredDir = new THREE.Vector3();
+	let lastAppliedAvatarScale = - 1;
 	let activeEnvironmentConfig = options.environment || null;
 	const visualization = {
 		showStudioMenu: true,
@@ -318,8 +333,8 @@ export function startLegacyScene( options = {} ) {
 
 				const container = document.getElementById( 'container' );
 
-				renderer = new THREE.WebGLRenderer( { antialias: true } );
-				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer = new THREE.WebGLRenderer( { antialias: true, powerPreference: 'high-performance' } );
+				renderer.setPixelRatio( Math.min( window.devicePixelRatio || 1, MAX_PIXEL_RATIO ) );
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				renderer.shadowMap.enabled = true;
 				renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -418,7 +433,7 @@ export function startLegacyScene( options = {} ) {
 				const dirLight = new THREE.DirectionalLight( 0xffffff, 1.6 );
 				dirLight.position.set( 200, 500, 250 );
 				dirLight.castShadow = true;
-				dirLight.shadow.mapSize.set( 2048, 2048 );
+				dirLight.shadow.mapSize.set( 1024, 1024 );
 				dirLight.shadow.camera.top = 600;
 				dirLight.shadow.camera.bottom = - 600;
 				dirLight.shadow.camera.left = - 600;
@@ -436,22 +451,7 @@ export function startLegacyScene( options = {} ) {
 
 				scene.remove( sphereMesh );
 				if ( sphereMesh.geometry ) sphereMesh.geometry.dispose();
-				if ( Array.isArray( sphereMesh.material ) ) {
-
-					for ( const mat of sphereMesh.material ) {
-
-						if ( mat.map ) mat.map.dispose();
-						mat.dispose();
-
-					}
-
-				} else if ( sphereMesh.material ) {
-
-					if ( sphereMesh.material.map ) sphereMesh.material.map.dispose();
-					sphereMesh.material.dispose();
-
-				}
-
+				// Materiais e texturas do cubemap são gerenciados pelo CubemapTextureCache (LRU)
 				sphereMesh = null;
 
 			}
@@ -460,8 +460,6 @@ export function startLegacyScene( options = {} ) {
 
 				disposePanoramaSphere();
 
-				const textureLoader = new THREE.TextureLoader();
-				const faces = [ 'px', 'nx', 'py', 'ny', 'pz', 'nz' ];
 				const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 				const envId = activeEnvironmentConfig && activeEnvironmentConfig.id ? activeEnvironmentConfig.id : 'sala';
 				const panorama = panoramaOverride || ( activeEnvironmentConfig && activeEnvironmentConfig.panorama ) || null;
@@ -475,15 +473,12 @@ export function startLegacyScene( options = {} ) {
 				const panoramaRadius = panorama && panorama.sphereRadius
 					? panorama.sphereRadius
 					: SPHERE_RADIUS;
-				const suffix = cacheBuster ? `?v=${ cacheBuster }` : '';
 
-				const materials = faces.map( ( face ) => {
-
-					const texture = textureLoader.load( `${ cubemapBasePath }/${ face }.${ cubemapFormat }${ suffix }` );
-					texture.colorSpace = THREE.SRGBColorSpace;
-					texture.anisotropy = maxAnisotropy;
-					return new THREE.MeshBasicMaterial( { map: texture, depthWrite: false } );
-
+				const materials = cubemapCache.getOrLoad( {
+					basePath: cubemapBasePath,
+					format: cubemapFormat,
+					anisotropy: maxAnisotropy,
+					cacheBuster,
 				} );
 
 				const boxSize = panoramaRadius * 2;
@@ -888,6 +883,7 @@ export function startLegacyScene( options = {} ) {
 					isRobotExpressive = url.includes( 'RobotExpressive' );
 
 					avatarModel = gltf.scene;
+					lastAppliedAvatarScale = - 1;
 					if ( url.includes( 'Soldier' ) ) {
 
 						avatarModel.rotation.y = Math.PI;
@@ -1139,6 +1135,105 @@ export function startLegacyScene( options = {} ) {
 
 			}
 
+			function getCachedFloorBlockObstacle( block ) {
+
+				if ( ! block._cachedFloorObstacle ) {
+
+					block._cachedFloorObstacle = {
+						type: 'polygon',
+						points: getTransformedFloorBlockPoints(
+							block.points,
+							block.offsetRadial,
+							block.offsetLateral,
+							block.widthScale
+						),
+					};
+
+				}
+				return block._cachedFloorObstacle;
+
+			}
+
+			function getCachedSilhouetteObstacle( block, avatarMinY, avatarMaxY ) {
+
+				const geom = block.mesh.geometry;
+				if ( ! geom.boundingBox ) geom.computeBoundingBox();
+				const bbox = geom.boundingBox;
+				if ( bbox && ( bbox.max.y < avatarMinY || bbox.min.y > avatarMaxY ) ) return null;
+
+				const bandKey = `${ Math.round( avatarMinY ) }|${ Math.round( avatarMaxY ) }`;
+				if ( block._cachedSilhouetteBandKey === bandKey ) {
+
+					return block._cachedSilhouetteObstacle;
+
+				}
+
+				const posAttr = geom.attributes.position;
+				if ( ! posAttr || posAttr.count < 2 ) {
+
+					block._cachedSilhouetteBandKey = bandKey;
+					block._cachedSilhouetteObstacle = null;
+					return null;
+
+				}
+
+				const allPts = [];
+				const bandPts = [];
+				for ( let i = 0; i < posAttr.count; i ++ ) {
+
+					const vx = posAttr.getX( i );
+					const vy = posAttr.getY( i );
+					const vz = posAttr.getZ( i );
+					allPts.push( { x: vx, z: vz } );
+					if ( vy >= avatarMinY && vy <= avatarMaxY ) {
+
+						bandPts.push( { x: vx, z: vz } );
+
+					}
+
+				}
+
+				const sourcePts = bandPts.length >= 2 ? bandPts : allPts;
+				if ( sourcePts.length < 2 ) {
+
+					block._cachedSilhouetteBandKey = bandKey;
+					block._cachedSilhouetteObstacle = null;
+					return null;
+
+				}
+
+				let pA = sourcePts[ 0 ];
+				let pB = sourcePts[ 1 ];
+				let maxDistSq = - 1;
+				for ( let i = 0; i < sourcePts.length; i ++ ) {
+
+					for ( let j = i + 1; j < sourcePts.length; j ++ ) {
+
+						const dx = sourcePts[ j ].x - sourcePts[ i ].x;
+						const dz = sourcePts[ j ].z - sourcePts[ i ].z;
+						const dSq = dx * dx + dz * dz;
+						if ( dSq > maxDistSq ) {
+
+							maxDistSq = dSq;
+							pA = sourcePts[ i ];
+							pB = sourcePts[ j ];
+
+						}
+
+					}
+
+				}
+
+				const obstacle = {
+					type: 'segment',
+					points: [ { x: pA.x, z: pA.z }, { x: pB.x, z: pB.z } ],
+				};
+				block._cachedSilhouetteBandKey = bandKey;
+				block._cachedSilhouetteObstacle = obstacle;
+				return obstacle;
+
+			}
+
 			function getOccluderObstaclesForPathfinding( floorY, avatarEffHeight, avatarRadius = 0 ) {
 
 				const obstacles = [];
@@ -1168,73 +1263,12 @@ export function startLegacyScene( options = {} ) {
 						const blockMaxY = blockMinY + Math.max( 1, block.height || 120 );
 						if ( blockMaxY < avatarMinY || blockMinY > avatarMaxY ) continue;
 
-						obstacles.push( {
-							type: 'polygon',
-							points: getTransformedFloorBlockPoints(
-								block.points,
-								block.offsetRadial,
-								block.offsetLateral,
-								block.widthScale
-							),
-						} );
+						obstacles.push( getCachedFloorBlockObstacle( block ) );
 
 					} else if ( block.type === 'silhouette' ) {
 
-						const geom = block.mesh.geometry;
-						if ( ! geom.boundingBox ) geom.computeBoundingBox();
-						const bbox = geom.boundingBox;
-						if ( bbox && ( bbox.max.y < avatarMinY || bbox.min.y > avatarMaxY ) ) continue;
-
-						const posAttr = geom.attributes.position;
-						if ( ! posAttr || posAttr.count < 2 ) continue;
-
-						// Calcula o segmento horizontal XZ ocupado pela silhueta vertical
-						const allPts = [];
-						const bandPts = [];
-						for ( let i = 0; i < posAttr.count; i ++ ) {
-
-							const vx = posAttr.getX( i );
-							const vy = posAttr.getY( i );
-							const vz = posAttr.getZ( i );
-							allPts.push( { x: vx, z: vz } );
-							if ( vy >= avatarMinY && vy <= avatarMaxY ) {
-
-								bandPts.push( { x: vx, z: vz } );
-
-							}
-
-						}
-
-						const sourcePts = bandPts.length >= 2 ? bandPts : allPts;
-						if ( sourcePts.length < 2 ) continue;
-
-						// Encontra os dois extremos horizontais da silhueta no plano XZ
-						let pA = sourcePts[ 0 ];
-						let pB = sourcePts[ 1 ];
-						let maxDistSq = - 1;
-						for ( let i = 0; i < sourcePts.length; i ++ ) {
-
-							for ( let j = i + 1; j < sourcePts.length; j ++ ) {
-
-								const dx = sourcePts[ j ].x - sourcePts[ i ].x;
-								const dz = sourcePts[ j ].z - sourcePts[ i ].z;
-								const dSq = dx * dx + dz * dz;
-								if ( dSq > maxDistSq ) {
-
-									maxDistSq = dSq;
-									pA = sourcePts[ i ];
-									pB = sourcePts[ j ];
-
-								}
-
-							}
-
-						}
-
-						obstacles.push( {
-							type: 'segment',
-							points: [ { x: pA.x, z: pA.z }, { x: pB.x, z: pB.z } ],
-						} );
+						const silhouetteObstacle = getCachedSilhouetteObstacle( block, avatarMinY, avatarMaxY );
+						if ( silhouetteObstacle ) obstacles.push( silhouetteObstacle );
 
 					}
 
@@ -1250,6 +1284,9 @@ export function startLegacyScene( options = {} ) {
 				if ( ! avatarModel ) return;
 
 				const scale = getAvatarEffectiveHeight() / avatarNaturalHeight;
+				if ( Math.abs( scale - lastAppliedAvatarScale ) < 1e-5 ) return;
+
+				lastAppliedAvatarScale = scale;
 				avatarModel.scale.setScalar( scale );
 				avatarModel.position.y = - avatarNaturalMinY * scale;
 
@@ -1607,10 +1644,19 @@ export function startLegacyScene( options = {} ) {
 
 				if ( floorPolygons.length === 0 ) return null;
 
-				// Garante interseção mesmo se "Mostrar preenchimento amarelo" estiver desmarcado
+				// Fast-path 2D usando NavMesh em memória (evita Raycaster 3D todo frame)
+				if ( floorNavMesh ) {
+
+					const tri = findTriangleAtXZ( floorNavMesh, x, z, 1e-2 );
+					return tri ? { point: new THREE.Vector3( x, floorNavMesh.floorY, z ) } : null;
+
+				}
+
+				// Fallback 3D quando o NavMesh ainda não foi construído
 				const wasVisible = floorMesh.visible;
 				floorMesh.visible = true;
-				floorRaycaster.set( new THREE.Vector3( x, 1000, z ), DOWN_DIR );
+				floorRayOrigin.set( x, 1000, z );
+				floorRaycaster.set( floorRayOrigin, DOWN_DIR );
 				const hits = floorRaycaster.intersectObject( floorMesh, false );
 				floorMesh.visible = wasVisible;
 
@@ -2497,6 +2543,9 @@ export function startLegacyScene( options = {} ) {
 				const newGeo = buildOccluderBlockGeometry( block );
 				block.mesh.geometry.dispose();
 				block.mesh.geometry = newGeo;
+				block._cachedFloorObstacle = null;
+				block._cachedSilhouetteBandKey = null;
+				block._cachedSilhouetteObstacle = null;
 
 				block.wireframe.geometry.dispose();
 				block.wireframe.geometry = new THREE.EdgesGeometry( newGeo );
@@ -2656,13 +2705,22 @@ export function startLegacyScene( options = {} ) {
 				const q = new THREE.Vector4();
 				const textureMatrix = new THREE.Matrix4();
 				const prevClearColor = new THREE.Color();
+				const hiddenObjectsBuffer = [];
+				const prevVisibilityBuffer = [];
 
-				const rtWidth = Math.min( 2048, Math.max( 256, Math.floor( window.innerWidth * renderer.getPixelRatio() ) ) );
-				const rtHeight = Math.min( 2048, Math.max( 256, Math.floor( window.innerHeight * renderer.getPixelRatio() ) ) );
+				const computeMirrorRenderTargetSize = () => {
 
-				const renderTarget = new THREE.WebGLRenderTarget( rtWidth, rtHeight, {
-					samples: 4,
-					type: THREE.HalfFloatType,
+					const dpr = renderer.getPixelRatio();
+					const w = Math.min( MIRROR_RT_MAX_SIZE, Math.max( 256, Math.floor( window.innerWidth * dpr * MIRROR_RT_SCALE ) ) );
+					const h = Math.min( MIRROR_RT_MAX_SIZE, Math.max( 256, Math.floor( window.innerHeight * dpr * MIRROR_RT_SCALE ) ) );
+					return { w, h };
+
+				};
+
+				const initialSize = computeMirrorRenderTargetSize();
+				const renderTarget = new THREE.WebGLRenderTarget( initialSize.w, initialSize.h, {
+					samples: MIRROR_RT_SAMPLES,
+					type: THREE.UnsignedByteType,
 				} );
 
 				const material = new THREE.ShaderMaterial( {
@@ -2731,8 +2789,7 @@ export function startLegacyScene( options = {} ) {
 
 				mesh.resizeRenderTarget = function () {
 
-					const w = Math.min( 2048, Math.max( 256, Math.floor( window.innerWidth * renderer.getPixelRatio() ) ) );
-					const h = Math.min( 2048, Math.max( 256, Math.floor( window.innerHeight * renderer.getPixelRatio() ) ) );
+					const { w, h } = computeMirrorRenderTargetSize();
 					renderTarget.setSize( w, h );
 
 				};
@@ -2809,28 +2866,32 @@ export function startLegacyScene( options = {} ) {
 					projectionMatrix.elements[ 10 ] = clipPlane.z + 1.0 - 0.003;
 					projectionMatrix.elements[ 14 ] = clipPlane.w;
 
-					// Oculta a esfera 360° e os guias para refletir apenas o avatar e objetos 3D
-					const hiddenObjects = [
-						sphereMesh,
-						floorMesh,
-						floorShadowMesh,
-						floorWireframe,
-						pendingMarkersGroup,
-						pendingOutline,
-						walkTargetRing,
-						walkPathLine,
-						walkPathMarkersGroup,
-						mirrorOutline,
-						pendingMirrorMarkersGroup,
-						pendingMirrorOutline,
-					].filter( Boolean );
+					// Oculta a esfera 360° e os guias para refletir apenas o avatar e objetos 3D (sem alocar arrays por frame)
+					hiddenObjectsBuffer.length = 0;
+					prevVisibilityBuffer.length = 0;
+					const hideCandidate = ( obj ) => {
 
-					const prevVisibility = hiddenObjects.map( ( obj ) => obj.visible );
-					for ( let i = 0; i < hiddenObjects.length; i ++ ) {
+						if ( obj ) {
 
-						hiddenObjects[ i ].visible = false;
+							hiddenObjectsBuffer.push( obj );
+							prevVisibilityBuffer.push( obj.visible );
+							obj.visible = false;
 
-					}
+						}
+
+					};
+					hideCandidate( sphereMesh );
+					hideCandidate( floorMesh );
+					hideCandidate( floorShadowMesh );
+					hideCandidate( floorWireframe );
+					hideCandidate( pendingMarkersGroup );
+					hideCandidate( pendingOutline );
+					hideCandidate( walkTargetRing );
+					hideCandidate( walkPathLine );
+					hideCandidate( walkPathMarkersGroup );
+					hideCandidate( mirrorOutline );
+					hideCandidate( pendingMirrorMarkersGroup );
+					hideCandidate( pendingMirrorOutline );
 					mesh.visible = false;
 
 					const currentRenderTarget = curRenderer.getRenderTarget();
@@ -2860,9 +2921,9 @@ export function startLegacyScene( options = {} ) {
 
 					}
 
-					for ( let i = 0; i < hiddenObjects.length; i ++ ) {
+					for ( let i = 0; i < hiddenObjectsBuffer.length; i ++ ) {
 
-						hiddenObjects[ i ].visible = prevVisibility[ i ];
+						hiddenObjectsBuffer[ i ].visible = prevVisibilityBuffer[ i ];
 
 					}
 					mesh.visible = true;
@@ -4332,7 +4393,7 @@ export function startLegacyScene( options = {} ) {
 					cameraForward.y = 0;
 					if ( cameraForward.lengthSq() < 1e-6 ) cameraForward.set( 0, 0, 1 );
 					cameraForward.normalize();
-					cameraRight.crossVectors( cameraForward, new THREE.Vector3( 0, 1, 0 ) ).normalize();
+					cameraRight.crossVectors( cameraForward, WORLD_UP ).normalize();
 
 					const inputAngle = Math.atan2( rightInput, forwardInput );
 					const angleDiff = getShortestAngleDiff( inputAngle, lastMovementInputAngle );
@@ -4875,21 +4936,21 @@ export function startLegacyScene( options = {} ) {
 				if ( isCameraJoystickActive() ) return;
 
 				const effectiveHeight = getAvatarEffectiveHeight();
-				const targetPos = new THREE.Vector3(
+				followTargetPos.set(
 					avatarRoot.position.x,
 					avatarRoot.position.y + effectiveHeight * ( cameraFollowHeightPct / 100 ),
 					avatarRoot.position.z
 				);
 				const radius = Math.max( 0.001, camera.position.distanceTo( controls.target ) );
-				const currentDir = controls.target.clone().sub( camera.position ).normalize();
-				const desiredDir = targetPos.sub( controls.target ).normalize();
+				followCurrentDir.copy( controls.target ).sub( camera.position ).normalize();
+				followDesiredDir.copy( followTargetPos ).sub( controls.target ).normalize();
 				const maxDownY = Math.cos( controls.minPolarAngle );
 
-				clampDirectionPitch( desiredDir, currentDir, maxDownY );
-				currentDir.lerp( desiredDir, Math.min( 1, delta * 8 ) ).normalize();
-				clampDirectionPitch( currentDir, desiredDir, maxDownY );
+				clampDirectionPitch( followDesiredDir, followCurrentDir, maxDownY );
+				followCurrentDir.lerp( followDesiredDir, Math.min( 1, delta * 8 ) ).normalize();
+				clampDirectionPitch( followCurrentDir, followDesiredDir, maxDownY );
 
-				camera.position.copy( controls.target ).addScaledVector( currentDir, - radius );
+				camera.position.copy( controls.target ).addScaledVector( followCurrentDir, - radius );
 
 			}
 

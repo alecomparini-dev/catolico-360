@@ -9,11 +9,12 @@ export class HttpTourRepository implements ITourRepository {
   constructor(
     private readonly tourConfigPath: string = DEFAULT_TOUR_CONFIG_PATH,
     private readonly fetcher: typeof fetch = fetch.bind(globalThis),
+    private readonly cacheMode: RequestCache = 'default',
   ) {}
 
   async load(): Promise<Result<TourConfig, DomainError>> {
     try {
-      const response = await this.fetcher(this.tourConfigPath, { cache: 'no-store' });
+      const response = await this.fetcher(this.tourConfigPath, { cache: this.cacheMode });
       if (!response.ok) {
         return err(
           new InvalidEnvironmentError(
