@@ -14,9 +14,9 @@
     "maxFov": 90,
     "minPolarAngleDeg": 45,
     "initialPosition": {
-      "x": 1,
-      "y": 0.6,
-      "z": -1.2
+      "x": -1.6705,
+      "y": 0.0237,
+      "z": -0.0949
     },
     "initialTarget": {
       "x": 0,
@@ -720,15 +720,15 @@
       "label": "Centro da Sala",
       "avatar": {
         "position": {
-          "x": -155.898,
+          "x": 384.413,
           "y": -150,
-          "z": 437.332
+          "z": 18.63
         },
-        "yawDeg": 328.67
+        "yawDeg": 248.09
       },
       "camera": {
-        "yawDeg": 140,
-        "pitchDeg": -12,
+        "yawDeg": 93.25,
+        "pitchDeg": -0.81,
         "fov": 80
       }
     }

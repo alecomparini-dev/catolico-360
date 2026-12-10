@@ -538,11 +538,11 @@
       "label": "Ponto Inicial",
       "avatar": {
         "position": {
-          "x": -140.713,
+          "x": 38.16,
           "y": -150,
-          "z": -592.057
+          "z": -270.736
         },
-        "yawDeg": 581.98
+        "yawDeg": 110.06
       },
       "camera": {
         "yawDeg": -13.05,
