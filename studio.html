@@ -64,6 +64,19 @@
 				<button id="clear-floor-btn" class="panel-btn panel-btn-warn" type="button">Limpar Tudo</button>
 			</div>
 
+			<div class="control-row" style="margin-top:8px;">
+				<label for="floor-polygon-select">
+					<span>Forma do chão selecionada</span>
+				</label>
+				<div class="button-row" style="align-items:center;">
+					<select id="floor-polygon-select" class="studio-select" style="flex:1;" disabled>
+						<option value="-1">Nenhuma forma</option>
+					</select>
+					<button id="remove-floor-polygon-btn" class="panel-btn panel-btn-warn" type="button" disabled style="flex:0 0 auto;">Remover</button>
+				</div>
+			</div>
+			<p id="floor-editor-hint" class="panel-hint">Arraste pontos azuis/vermelhos para mover, puxe pontos verdes nas bordas para inserir, ou clique direito / Delete para remover.</p>
+
 			<div class="panel-section">
 				<h2 class="section-title">Visualização</h2>
 

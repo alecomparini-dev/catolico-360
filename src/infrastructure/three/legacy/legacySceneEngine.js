@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CubemapTextureCache } from '../panorama/CubemapTextureCache';
+import { FloorVertexEditor } from '../floor/FloorVertexEditor';
 import {
 	orientationFromCameraPose,
 	resolveInitialCameraPose,
@@ -240,6 +241,8 @@ export function startLegacyScene( options = {} ) {
 			let floorWireframe = null;
 			let floorShadowMesh;
 			let pendingMarkersGroup;
+			let floorVertexEditor = null;
+			let floorEditorFeedbackTimer = null;
 			let pendingOutline = null;
 
 			// Estado dos pontos demarcados
@@ -365,6 +368,7 @@ export function startLegacyScene( options = {} ) {
 
 				setupLights();
 				createFloorObjects();
+				createFloorVertexEditor();
 				createMirrorObjects();
 				createOccluderObjects();
 				createAvatarObjects();
@@ -831,6 +835,115 @@ export function startLegacyScene( options = {} ) {
 
 				walkPathMarkersGroup = new THREE.Group();
 				scene.add( walkPathMarkersGroup );
+
+			}
+
+			function showFloorEditorFeedback( message ) {
+
+				if ( ! ui || ! ui.floorEditorHint ) return;
+
+				const defaultHint = 'Arraste pontos azuis/vermelhos para mover, puxe pontos verdes nas bordas para inserir, ou clique direito / Delete para remover.';
+				ui.floorEditorHint.textContent = message;
+
+				if ( floorEditorFeedbackTimer ) clearTimeout( floorEditorFeedbackTimer );
+				floorEditorFeedbackTimer = setTimeout( () => {
+
+					if ( ui && ui.floorEditorHint ) {
+
+						ui.floorEditorHint.textContent = defaultHint;
+
+					}
+
+				}, 2600 );
+
+			}
+
+			function syncFloorPolygonSelect() {
+
+				if ( ! ui || ! ui.floorPolygonSelect || ! ui.removeFloorPolygonBtn ) return;
+
+				const select = ui.floorPolygonSelect;
+				const selectedIdx = floorVertexEditor ? floorVertexEditor.getSelectedPolygonIndex() : - 1;
+
+				select.innerHTML = '';
+
+				if ( floorPolygons.length === 0 ) {
+
+					const opt = document.createElement( 'option' );
+					opt.value = '-1';
+					opt.textContent = 'Nenhuma forma';
+					select.appendChild( opt );
+					select.disabled = true;
+					ui.removeFloorPolygonBtn.disabled = true;
+					return;
+
+				}
+
+				floorPolygons.forEach( ( poly, idx ) => {
+
+					const opt = document.createElement( 'option' );
+					opt.value = String( idx );
+					opt.textContent = `Forma ${ idx + 1 } (${ poly.length } pts)`;
+					select.appendChild( opt );
+
+				} );
+
+				const clampedIdx = selectedIdx >= 0 && selectedIdx < floorPolygons.length
+					? selectedIdx
+					: floorPolygons.length - 1;
+				select.value = String( clampedIdx );
+				select.disabled = false;
+				ui.removeFloorPolygonBtn.disabled = false;
+
+			}
+
+			function createFloorVertexEditor() {
+
+				if ( ! visualization.showStudioMenu ) return;
+
+				floorVertexEditor = new FloorVertexEditor( {
+					scene,
+					camera,
+					domElement: renderer.domElement,
+					getFloorPolygons: () => floorPolygons,
+					getPendingPoints: () => pendingPoints,
+					projectToFloorPlane: ( ray ) => projectClickToFloorPlane( ray ),
+					onPolygonsChanged: ( updatedPolygons, shouldRebuildNavMesh ) => {
+
+						floorPolygons = updatedPolygons.map( ( poly ) =>
+							poly.map( ( pt ) => new THREE.Vector3( pt.x, pt.y, pt.z ) )
+						);
+						rebuildFloorGeometry( false, shouldRebuildNavMesh );
+
+					},
+					onPendingPointsChanged: ( updatedPoints ) => {
+
+						pendingPoints = updatedPoints.map( ( pt ) => new THREE.Vector3( pt.x, pt.y, pt.z ) );
+						updatePendingOutline();
+						updateUiStatus();
+
+					},
+					onClosePendingPolygon: () => {
+
+						generateFloorFromPending();
+
+					},
+					onControlsEnabledChange: ( enabled ) => {
+
+						controls.enabled = enabled;
+
+					},
+					onSelectionChange: () => {
+
+						syncFloorPolygonSelect();
+
+					},
+					onFeedback: ( message ) => {
+
+						showFloorEditorFeedback( message );
+
+					},
+				} );
 
 			}
 
@@ -1318,6 +1431,7 @@ export function startLegacyScene( options = {} ) {
 				marker.position.copy( point );
 				marker.renderOrder = 4;
 				pendingMarkersGroup.add( marker );
+				if ( floorVertexEditor ) floorVertexEditor.syncHandles();
 
 			}
 
@@ -1412,7 +1526,7 @@ export function startLegacyScene( options = {} ) {
 
 			}
 
-			function rebuildFloorGeometry( placeAvatar = false ) {
+			function rebuildFloorGeometry( placeAvatar = false, rebuildNavMesh = true ) {
 
 				if ( floorWireframe ) {
 
@@ -1472,19 +1586,23 @@ export function startLegacyScene( options = {} ) {
 						: visualization.showFloorFill;
 					floorShadowMesh.visible = true;
 
-					const posAttr = floorGeometry.attributes.position;
-					const indexAttr = floorGeometry.index;
-					floorNavMesh = buildNavMeshFromGeometryData(
-						posAttr.array,
-						indexAttr ? indexAttr.array : null,
-						floorY
-					);
+					if ( rebuildNavMesh ) {
 
-					clearWalkNavigation();
+						const posAttr = floorGeometry.attributes.position;
+						const indexAttr = floorGeometry.index;
+						floorNavMesh = buildNavMeshFromGeometryData(
+							posAttr.array,
+							indexAttr ? indexAttr.array : null,
+							floorY
+						);
 
-					if ( placeAvatar || ! avatarRoot.visible ) {
+						clearWalkNavigation();
 
-						placeAvatarOnFloor();
+						if ( placeAvatar || ! avatarRoot.visible ) {
+
+							placeAvatarOnFloor();
+
+						}
 
 					}
 
@@ -1501,8 +1619,13 @@ export function startLegacyScene( options = {} ) {
 
 				}
 
-				syncPointsOutput();
-				updateUiStatus();
+				if ( rebuildNavMesh ) {
+
+					if ( floorVertexEditor ) floorVertexEditor.syncHandles();
+					syncPointsOutput();
+					updateUiStatus();
+
+				}
 
 			}
 
@@ -1774,6 +1897,18 @@ export function startLegacyScene( options = {} ) {
 
 				ui.modeMarkBtn.classList.toggle( 'is-active', interactionMode === 'mark' );
 				ui.modeWalkBtn.classList.toggle( 'is-active', interactionMode === 'walk' );
+				if ( floorVertexEditor ) {
+
+					const editorActive = Boolean( visualization.showStudioMenu && interactionMode === 'mark' );
+					floorVertexEditor.setActive( editorActive );
+					if ( pendingMarkersGroup ) {
+
+						pendingMarkersGroup.visible = ! editorActive;
+
+					}
+
+				}
+				syncFloorPolygonSelect();
 				if ( ui.modeMirrorBtn ) {
 
 					ui.modeMirrorBtn.classList.toggle( 'is-active', interactionMode === 'mirror' );
@@ -3255,6 +3390,9 @@ export function startLegacyScene( options = {} ) {
 					undoPointBtn: document.getElementById( 'undo-point-btn' ),
 					generateFloorBtn: document.getElementById( 'generate-floor-btn' ),
 					clearFloorBtn: document.getElementById( 'clear-floor-btn' ),
+					floorPolygonSelect: document.getElementById( 'floor-polygon-select' ),
+					removeFloorPolygonBtn: document.getElementById( 'remove-floor-polygon-btn' ),
+					floorEditorHint: document.getElementById( 'floor-editor-hint' ),
 					occluderStatus: document.getElementById( 'occluder-status' ),
 					occluderTypeSelect: document.getElementById( 'occluder-type-select' ),
 					occluderSilhouetteControls: document.getElementById( 'occluder-silhouette-controls' ),
@@ -3997,6 +4135,7 @@ export function startLegacyScene( options = {} ) {
 
 					}
 					updatePendingOutline();
+					if ( floorVertexEditor ) floorVertexEditor.syncHandles();
 					updateUiStatus();
 
 				} );
@@ -4015,6 +4154,39 @@ export function startLegacyScene( options = {} ) {
 					rebuildFloorGeometry( false );
 
 				} );
+
+				if ( ui.floorPolygonSelect ) {
+
+					ui.floorPolygonSelect.addEventListener( 'change', ( e ) => {
+
+						const idx = parseInt( e.target.value, 10 );
+						if ( floorVertexEditor && ! Number.isNaN( idx ) ) {
+
+							floorVertexEditor.setSelectedPolygonIndex( idx );
+
+						}
+
+					} );
+
+				}
+
+				if ( ui.removeFloorPolygonBtn ) {
+
+					ui.removeFloorPolygonBtn.addEventListener( 'click', () => {
+
+						if ( ! floorVertexEditor ) return;
+						const idx = ui.floorPolygonSelect
+							? parseInt( ui.floorPolygonSelect.value, 10 )
+							: floorVertexEditor.getSelectedPolygonIndex();
+						if ( ! Number.isNaN( idx ) && idx >= 0 ) {
+
+							floorVertexEditor.removePolygon( idx );
+
+						}
+
+					} );
+
+				}
 
 				ui.toggleFill.addEventListener( 'change', ( e ) => {
 
@@ -4264,17 +4436,61 @@ export function startLegacyScene( options = {} ) {
 
 				renderer.domElement.addEventListener( 'pointerdown', ( event ) => {
 
+					if ( floorVertexEditor && floorVertexEditor.handlePointerDown( event ) ) {
+
+						event.stopImmediatePropagation();
+						return;
+
+					}
+
 					const coord = getNormalizedCoords( event );
 					pointerDownCoord.set( coord.x, coord.y );
 
-				} );
+				}, { capture: true } );
+
+				renderer.domElement.addEventListener( 'pointermove', ( event ) => {
+
+					if ( floorVertexEditor && floorVertexEditor.handlePointerMove( event ) ) {
+
+						event.stopImmediatePropagation();
+
+					}
+
+				}, { capture: true } );
 
 				renderer.domElement.addEventListener( 'pointerup', ( event ) => {
+
+					if ( floorVertexEditor && floorVertexEditor.handlePointerUp( event ) ) {
+
+						event.stopImmediatePropagation();
+						return;
+
+					}
 
 					if ( event.button !== 0 && event.pointerType === 'mouse' ) return;
 					const coord = getNormalizedCoords( event );
 					if ( isMoving( coord ) ) return;
 					handleCanvasClick( coord );
+
+				}, { capture: true } );
+
+				renderer.domElement.addEventListener( 'pointercancel', () => {
+
+					if ( floorVertexEditor ) {
+
+						floorVertexEditor.handlePointerCancel();
+
+					}
+
+				} );
+
+				renderer.domElement.addEventListener( 'contextmenu', ( event ) => {
+
+					if ( floorVertexEditor ) {
+
+						floorVertexEditor.handleContextMenu( event );
+
+					}
 
 				} );
 
@@ -4288,6 +4504,12 @@ export function startLegacyScene( options = {} ) {
 				window.addEventListener( 'keydown', ( event ) => {
 
 					if ( ui && ui.pointsOutput && document.activeElement === ui.pointsOutput ) return;
+
+					if ( floorVertexEditor && floorVertexEditor.handleKeyDown( event ) ) {
+
+						return;
+
+					}
 
 					if ( event.code === 'Enter' && interactionMode === 'mark' && pendingPoints.length >= 3 ) {
 
@@ -4951,6 +5173,7 @@ export function startLegacyScene( options = {} ) {
 				if ( avatarMixer ) avatarMixer.update( delta );
 
 				controls.update();
+				if ( floorVertexEditor ) floorVertexEditor.updateHandleScales();
 				renderer.render( scene, camera );
 
 			}
