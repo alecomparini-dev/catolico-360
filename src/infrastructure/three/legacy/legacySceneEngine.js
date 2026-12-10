@@ -3,6 +3,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CubemapTextureCache } from '../panorama/CubemapTextureCache';
 import {
+	orientationFromCameraPose,
+	resolveInitialCameraPose,
+} from '@domain/services/CameraOrientationService';
+import {
 	buildNavMeshFromGeometryData,
 	findEdgeSlideTarget,
 	findNavPath,
@@ -536,36 +540,21 @@ export function startLegacyScene( options = {} ) {
 				activeEnvironmentConfig = env;
 				createPanoramaSphere( env.panorama, cacheBuster );
 
-				// Camera
-				if ( env.camera ) {
-
-					if ( typeof env.camera.defaultFov === 'number' ) {
-
-						camera.fov = THREE.MathUtils.clamp( env.camera.defaultFov, MIN_FOV, MAX_FOV );
-						camera.updateProjectionMatrix();
-
-					}
-					if ( env.camera.initialPosition ) {
-
-						camera.position.set(
-							env.camera.initialPosition.x,
-							env.camera.initialPosition.y,
-							env.camera.initialPosition.z
-						);
-
-					}
-					if ( env.camera.initialTarget ) {
-
-						controls.target.set(
-							env.camera.initialTarget.x,
-							env.camera.initialTarget.y,
-							env.camera.initialTarget.z
-						);
-
-					}
-					controls.update();
-
-				}
+				// Camera (resolve from default spawn orientation, falling back to camera.initialPosition)
+				const initialPose = resolveInitialCameraPose( env );
+				camera.fov = THREE.MathUtils.clamp( initialPose.fov, MIN_FOV, MAX_FOV );
+				camera.updateProjectionMatrix();
+				camera.position.set(
+					initialPose.position.x,
+					initialPose.position.y,
+					initialPose.position.z
+				);
+				controls.target.set(
+					initialPose.target.x,
+					initialPose.target.y,
+					initialPose.target.z
+				);
+				controls.update();
 
 				// Avatar calibration
 				if ( env.avatarCalibration ) {
@@ -755,7 +744,6 @@ export function startLegacyScene( options = {} ) {
 						},
 						camera: {
 							...sp.camera,
-							fov: Math.round( camera.fov ),
 						},
 					};
 
@@ -765,7 +753,6 @@ export function startLegacyScene( options = {} ) {
 					...base,
 					camera: {
 						...base.camera,
-						defaultFov: Math.round( camera.fov ),
 					},
 					floor: {
 						y: roundCoord( floorY, 3 ),
@@ -4987,6 +4974,15 @@ export function startLegacyScene( options = {} ) {
 				captureEnvironmentSnapshot( baseEnv ) {
 
 					return captureEnvironmentSnapshot( baseEnv );
+
+				},
+				captureCameraOrientation() {
+
+					return orientationFromCameraPose(
+						{ x: camera.position.x, y: camera.position.y, z: camera.position.z },
+						{ x: controls.target.x, y: controls.target.y, z: controls.target.z },
+						Math.round( camera.fov )
+					);
 
 				},
 			};

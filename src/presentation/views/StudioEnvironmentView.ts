@@ -1,4 +1,7 @@
-import type { StudioEnvironmentOptionDTO } from '@application/dtos/StudioEnvironmentDTO';
+import type {
+  StudioCameraOrientationDTO,
+  StudioEnvironmentOptionDTO,
+} from '@application/dtos/StudioEnvironmentDTO';
 import { slugify } from '@shared/utils/slugify';
 
 export type StudioStatusKind = 'idle' | 'loading' | 'success' | 'error';
@@ -14,6 +17,7 @@ export interface StudioEnvironmentViewHandlers {
   onSaveEnvironment(): void;
   onCreateEnvironment(payload: CreateEnvironmentFormPayload): void;
   onReplacePanorama(file: File): void;
+  onSetInitialCamera(): void;
 }
 
 export class StudioEnvironmentView {
@@ -22,6 +26,8 @@ export class StudioEnvironmentView {
   private readonly saveBtn: HTMLButtonElement | null;
   private readonly replacePanoramaBtn: HTMLButtonElement | null;
   private readonly replacePanoramaInput: HTMLInputElement | null;
+  private readonly setInitialCameraBtn: HTMLButtonElement | null;
+  private readonly initialCameraInfoEl: HTMLElement | null;
   private readonly statusEl: HTMLElement | null;
 
   private readonly modalEl: HTMLElement | null;
@@ -45,6 +51,10 @@ export class StudioEnvironmentView {
     this.replacePanoramaInput = this.doc.getElementById(
       'studio-replace-panorama-input',
     ) as HTMLInputElement | null;
+    this.setInitialCameraBtn = this.doc.getElementById(
+      'studio-set-initial-camera-btn',
+    ) as HTMLButtonElement | null;
+    this.initialCameraInfoEl = this.doc.getElementById('studio-initial-camera-info');
     this.statusEl = this.doc.getElementById('studio-env-status');
 
     this.modalEl = this.doc.getElementById('studio-new-env-modal');
@@ -75,6 +85,10 @@ export class StudioEnvironmentView {
 
     this.replacePanoramaBtn?.addEventListener('click', () => {
       this.replacePanoramaInput?.click();
+    });
+
+    this.setInitialCameraBtn?.addEventListener('click', () => {
+      handlers.onSetInitialCamera();
     });
 
     this.replacePanoramaInput?.addEventListener('change', () => {
@@ -142,6 +156,13 @@ export class StudioEnvironmentView {
     }
   }
 
+  renderInitialCameraInfo(orientation: StudioCameraOrientationDTO): void {
+    if (!this.initialCameraInfoEl) return;
+    const fovPart =
+      typeof orientation.fov === 'number' ? ` | FOV ${Math.round(orientation.fov)}°` : '';
+    this.initialCameraInfoEl.textContent = `Câmera inicial: Yaw ${orientation.yawDeg}° | Pitch ${orientation.pitchDeg}°${fovPart}`;
+  }
+
   setStatus(message: string, kind: StudioStatusKind = 'idle'): void {
     if (!this.statusEl) return;
     this.statusEl.textContent = message;
@@ -156,6 +177,7 @@ export class StudioEnvironmentView {
     if (this.newBtn) this.newBtn.disabled = busy;
     if (this.saveBtn) this.saveBtn.disabled = busy;
     if (this.replacePanoramaBtn) this.replacePanoramaBtn.disabled = busy;
+    if (this.setInitialCameraBtn) this.setInitialCameraBtn.disabled = busy;
     if (this.submitBtn) this.submitBtn.disabled = busy;
     if (this.cancelBtn) this.cancelBtn.disabled = busy;
   }

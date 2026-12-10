@@ -1,6 +1,7 @@
 import type { AppSessionConfigDTO } from '@application/dtos/AppSessionConfigDTO';
 import type { IStudioScenePort } from '@application/ports/ISceneRuntimePort';
 import type { EnvironmentConfig, PanoramaConfig } from '@domain/entities/Environment';
+import type { SpawnCameraOrientation } from '@domain/value-objects/SpawnPoint';
 import { startLegacyScene, type LegacySceneHandle } from './legacySceneEngine.js';
 
 export class LegacySceneEngineAdapter implements IStudioScenePort {
@@ -26,5 +27,12 @@ export class LegacySceneEngineAdapter implements IStudioScenePort {
       return base;
     }
     return this.handle.captureEnvironmentSnapshot(base);
+  }
+
+  captureCameraOrientation(): SpawnCameraOrientation {
+    if (!this.handle) {
+      return { yawDeg: 0, pitchDeg: 0 };
+    }
+    return this.handle.captureCameraOrientation();
   }
 }

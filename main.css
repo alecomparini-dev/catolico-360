@@ -313,6 +313,13 @@ body[data-app-mode="viewer"] #control-panel {
 	font-size: 12px;
 }
 
+#control-panel .studio-initial-camera-info {
+	margin-top: 6px;
+	margin-bottom: 0;
+	font-size: 11px;
+	color: #cbd5e1;
+}
+
 #control-panel .studio-env-status {
 	margin-top: 8px;
 	margin-bottom: 0;
