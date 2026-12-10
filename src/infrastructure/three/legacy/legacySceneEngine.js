@@ -29,7 +29,7 @@ export function startLegacyScene( options = {} ) {
 	let activeEnvironmentConfig = options.environment || null;
 	const visualization = {
 		showStudioMenu: true,
-		showInfoBanner: true,
+		showInfoBanner: false,
 		showFloorFill: true,
 		showFloorEdges: true,
 		showWalkPath: true,

@@ -36,7 +36,7 @@ describe('AppMode', () => {
     expect(AppMode.STUDIO.isStudio).toBe(true);
     expect(AppMode.STUDIO.isViewer).toBe(false);
     expect(policy.showStudioMenu).toBe(true);
-    expect(policy.showInfoBanner).toBe(true);
+    expect(policy.showInfoBanner).toBe(false);
     expect(policy.showFloorFill).toBe(true);
     expect(policy.showFloorEdges).toBe(true);
     expect(policy.showWalkPath).toBe(true);
