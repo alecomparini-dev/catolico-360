@@ -14,9 +14,9 @@
     "maxFov": 90,
     "minPolarAngleDeg": 45,
     "initialPosition": {
-      "x": 1,
-      "y": 0.6,
-      "z": -1.2
+      "x": 0.3769,
+      "y": 0.1196,
+      "z": 1.6259
     },
     "initialTarget": {
       "x": 0,
@@ -538,15 +538,15 @@
       "label": "Ponto Inicial",
       "avatar": {
         "position": {
-          "x": -140.713,
+          "x": 38.16,
           "y": -150,
-          "z": -592.057
+          "z": -270.736
         },
-        "yawDeg": 581.98
+        "yawDeg": 110.06
       },
       "camera": {
-        "yawDeg": 0,
-        "pitchDeg": -10,
+        "yawDeg": -13.05,
+        "pitchDeg": -4.1,
         "fov": 90
       }
     }

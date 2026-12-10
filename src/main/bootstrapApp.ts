@@ -3,6 +3,7 @@ import { LoadInitialEnvironmentUseCase } from '@application/use-cases/navigation
 import { CreateEnvironmentUseCase } from '@application/use-cases/studio/CreateEnvironmentUseCase';
 import { ReplacePanoramaUseCase } from '@application/use-cases/studio/ReplacePanoramaUseCase';
 import { SaveEnvironmentUseCase } from '@application/use-cases/studio/SaveEnvironmentUseCase';
+import { SetInitialCameraViewUseCase } from '@application/use-cases/studio/SetInitialCameraViewUseCase';
 import { SwitchEnvironmentUseCase } from '@application/use-cases/studio/SwitchEnvironmentUseCase';
 import type { EnvironmentConfig } from '@domain/entities/Environment';
 import type { TourConfig } from '@domain/entities/TourGraph';
@@ -111,6 +112,7 @@ export async function bootstrapApp(explicitMode?: AppModeType): Promise<void> {
       ),
       saveEnvironment: new SaveEnvironmentUseCase(environmentWriter, tourWriter),
       replacePanorama: new ReplacePanoramaUseCase(panoramaProcessor, environmentWriter),
+      setInitialCameraView: new SetInitialCameraViewUseCase(environmentWriter),
       onUrlEnvironmentChange: (envId) => {
         const nextPath = buildStudioEnvironmentPath(envId);
         window.history.replaceState({}, '', nextPath);

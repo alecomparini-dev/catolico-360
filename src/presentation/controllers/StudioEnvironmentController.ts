@@ -1,11 +1,13 @@
-import type {
-  StudioEnvironmentDTO,
-  StudioTourDTO,
+import {
+  extractInitialCameraOrientation,
+  type StudioEnvironmentDTO,
+  type StudioTourDTO,
 } from '@application/dtos/StudioEnvironmentDTO';
 import type { IStudioScenePort } from '@application/ports/ISceneRuntimePort';
 import type { CreateEnvironmentUseCase } from '@application/use-cases/studio/CreateEnvironmentUseCase';
 import type { ReplacePanoramaUseCase } from '@application/use-cases/studio/ReplacePanoramaUseCase';
 import type { SaveEnvironmentUseCase } from '@application/use-cases/studio/SaveEnvironmentUseCase';
+import type { SetInitialCameraViewUseCase } from '@application/use-cases/studio/SetInitialCameraViewUseCase';
 import type { SwitchEnvironmentUseCase } from '@application/use-cases/studio/SwitchEnvironmentUseCase';
 import type {
   CreateEnvironmentFormPayload,
@@ -19,6 +21,7 @@ export interface StudioEnvironmentControllerDeps {
   readonly createEnvironment: CreateEnvironmentUseCase;
   readonly saveEnvironment: SaveEnvironmentUseCase;
   readonly replacePanorama: ReplacePanoramaUseCase;
+  readonly setInitialCameraView: SetInitialCameraViewUseCase;
   readonly onUrlEnvironmentChange?: (environmentId: string) => void;
 }
 
@@ -33,6 +36,9 @@ export class StudioEnvironmentController {
     this.currentEnvironment = initialEnvironment;
 
     this.deps.view.renderEnvironmentOptions(tour.environments, initialEnvironment.id);
+    this.deps.view.renderInitialCameraInfo(
+      extractInitialCameraOrientation(initialEnvironment),
+    );
     this.deps.view.setStatus(`Ambiente ativo: ${initialEnvironment.name}`, 'idle');
 
     this.deps.view.bind({
@@ -40,6 +46,7 @@ export class StudioEnvironmentController {
       onSaveEnvironment: () => void this.handleSaveEnvironment(),
       onCreateEnvironment: (payload) => void this.handleCreateEnvironment(payload),
       onReplacePanorama: (file) => void this.handleReplacePanorama(file),
+      onSetInitialCamera: () => void this.handleSetInitialCamera(),
     });
   }
 
@@ -66,6 +73,7 @@ export class StudioEnvironmentController {
     this.currentEnvironment = result.value;
     this.deps.sceneRuntime.loadEnvironment(result.value, Date.now());
     this.deps.view.renderEnvironmentOptions(this.tour.environments, result.value.id);
+    this.deps.view.renderInitialCameraInfo(extractInitialCameraOrientation(result.value));
     this.deps.view.setStatus(`Ambiente "${result.value.name}" carregado.`, 'success');
     this.deps.onUrlEnvironmentChange?.(result.value.id);
   }
@@ -140,6 +148,9 @@ export class StudioEnvironmentController {
       this.tour.environments,
       this.currentEnvironment.id,
     );
+    this.deps.view.renderInitialCameraInfo(
+      extractInitialCameraOrientation(this.currentEnvironment),
+    );
     this.deps.view.closeCreateModal();
     this.deps.view.setStatus(
       `Ambiente "${this.currentEnvironment.name}" criado e cubemap gerado!`,
@@ -179,6 +190,37 @@ export class StudioEnvironmentController {
     this.deps.sceneRuntime.reloadPanorama(result.value.panorama, Date.now());
     this.deps.view.setStatus(
       `Cubemap de "${result.value.name}" atualizado com sucesso!`,
+      'success',
+    );
+  }
+
+  private async handleSetInitialCamera(): Promise<void> {
+    if (!this.currentEnvironment) return;
+
+    this.deps.view.setBusy(true);
+    this.deps.view.setStatus('Salvando câmera inicial...', 'loading');
+
+    const snapshot = this.deps.sceneRuntime.captureEnvironmentSnapshot(
+      this.currentEnvironment,
+    );
+    const orientation = this.deps.sceneRuntime.captureCameraOrientation();
+    const result = await this.deps.setInitialCameraView.execute({
+      environment: snapshot,
+      orientation,
+    });
+
+    this.deps.view.setBusy(false);
+
+    if (!result.ok) {
+      this.deps.view.setStatus(result.error.message, 'error');
+      return;
+    }
+
+    this.currentEnvironment = result.value;
+    const savedOrientation = extractInitialCameraOrientation(result.value);
+    this.deps.view.renderInitialCameraInfo(savedOrientation);
+    this.deps.view.setStatus(
+      `Câmera inicial salva (Yaw ${savedOrientation.yawDeg}°, Pitch ${savedOrientation.pitchDeg}°, FOV ${savedOrientation.fov ?? ''}°).`,
       'success',
     );
   }
