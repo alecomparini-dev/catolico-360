@@ -6,399 +6,528 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 		<link type="text/css" rel="stylesheet" href="/main.css">
 	</head>
-	<body data-app-mode="studio">
+	<body data-app-mode="studio" data-interaction-mode="mark">
 		<div id="container"></div>
 
-		<button id="menu-toggle-btn" type="button" aria-expanded="false" aria-controls="control-panel">
-			<span id="menu-toggle-icon" aria-hidden="true">&#9776;</span>
-			<span id="menu-toggle-label">Menu</span>
-		</button>
-
-		<aside id="control-panel" class="is-collapsed" aria-label="Demarcação do chão e controle do avatar">
-			<div class="panel-section studio-env-section">
-				<h2 class="section-title">Ambiente (Studio)</h2>
-
-				<div class="control-row">
-					<label for="studio-env-select">
-						<span>Ambiente ativo</span>
-					</label>
-					<select id="studio-env-select" class="studio-select">
-						<option value="">Carregando ambientes...</option>
-					</select>
-				</div>
-
-				<div class="button-row">
-					<button id="studio-new-env-btn" class="panel-btn" type="button">+ Novo</button>
-					<button id="studio-save-env-btn" class="panel-btn panel-btn-primary" type="button">Salvar</button>
-				</div>
-
-				<div class="button-row">
-					<button id="studio-replace-panorama-btn" class="panel-btn" type="button">Trocar Imagem 360°</button>
-					<input id="studio-replace-panorama-input" type="file" accept=".webp,.jpg,.jpeg,.png,image/webp,image/jpeg,image/png" hidden>
-				</div>
-
-				<div class="button-row">
-					<button id="studio-set-initial-camera-btn" class="panel-btn" type="button">Definir Câmera Inicial</button>
-				</div>
-
-				<p id="studio-initial-camera-info" class="panel-hint studio-initial-camera-info"></p>
-				<p id="studio-env-status" class="panel-hint studio-env-status" aria-live="polite"></p>
+		<!-- Barra Superior Direita (agrupada acima do painel lateral) -->
+		<header id="studio-topbar" class="studio-topbar" aria-label="Barra principal do Studio">
+			<div class="studio-topbar-group studio-mode-switch" role="group" aria-label="Alternar entre edição e modo Andar">
+				<button id="studio-mode-edit-btn" class="mode-switch-btn is-active" type="button" aria-pressed="true">
+					<svg class="mode-switch-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M12 20h9"/>
+						<path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
+					</svg>
+					<span id="studio-mode-edit-label">Editar Chão</span>
+				</button>
+				<button id="studio-mode-walk-btn" class="mode-switch-btn mode-switch-walk" type="button" aria-pressed="false" title="Ativar/desativar modo Andar (Atalho: Espaço)">
+					<svg class="mode-switch-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<circle cx="12" cy="4.5" r="2"/>
+						<path d="M10.5 8.5 8 14l2.5 2 1.5 5"/>
+						<path d="M13 9l3 3.5-2 2.5"/>
+						<path d="M9.5 16.5 7 21"/>
+					</svg>
+					<span>Andar</span>
+					<kbd class="mode-switch-kbd">Espaço</kbd>
+				</button>
 			</div>
 
-			<div id="marking-status" class="panel-status">Pontos pendentes: 0 | Chão: não gerado</div>
-			<p class="panel-hint">Arraste para girar a foto 360°. Role o scroll para zoom (FOV).</p>
+			<button id="studio-panel-toggle-btn" class="topbar-btn is-open" type="button" aria-expanded="true" aria-controls="control-panel">
+				<svg class="mode-switch-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<rect x="3" y="4" width="18" height="16" rx="2"/>
+					<line x1="15" y1="4" x2="15" y2="20"/>
+				</svg>
+				<span id="studio-panel-toggle-label">Ocultar</span>
+			</button>
+		</header>
 
-			<div class="button-row" style="flex-wrap:wrap;">
-				<button id="mode-mark-btn" class="panel-btn is-active" type="button" style="flex:1 1 calc(50% - 3px);">Marcar Chão</button>
-				<button id="mode-walk-btn" class="panel-btn" type="button" style="flex:1 1 calc(50% - 3px);">Andar no Chão</button>
-				<button id="mode-mirror-btn" class="panel-btn" type="button" style="flex:1 1 calc(50% - 3px);">Reflexo</button>
-				<button id="mode-occluder-btn" class="panel-btn" type="button" style="flex:1 1 calc(50% - 3px);">Blocos 3D</button>
-			</div>
-
-			<div class="button-row">
-				<button id="undo-point-btn" class="panel-btn" type="button">Desfazer Ponto</button>
-				<button id="generate-floor-btn" class="panel-btn panel-btn-primary" type="button" disabled>Gerar Chão</button>
-			</div>
-
-			<div class="button-row">
-				<button id="clear-floor-btn" class="panel-btn panel-btn-warn" type="button">Limpar Tudo</button>
-			</div>
-
-			<div class="control-row" style="margin-top:8px;">
-				<label for="floor-polygon-select">
-					<span>Forma do chão selecionada</span>
-				</label>
-				<div class="button-row" style="align-items:center;">
-					<select id="floor-polygon-select" class="studio-select" style="flex:1;" disabled>
-						<option value="-1">Nenhuma forma</option>
-					</select>
-					<button id="remove-floor-polygon-btn" class="panel-btn panel-btn-warn" type="button" disabled style="flex:0 0 auto;">Remover</button>
-				</div>
-			</div>
-			<p id="floor-editor-hint" class="panel-hint">Arraste pontos azuis/vermelhos para mover, puxe pontos verdes nas bordas para inserir, ou clique direito / Delete para remover.</p>
-
-			<div class="panel-section">
-				<h2 class="section-title">Visualização</h2>
-
-				<div class="control-row checkbox-row">
-					<label for="toggle-floor-fill">
-						<input id="toggle-floor-fill" type="checkbox" checked>
-						<span>Mostrar preenchimento amarelo</span>
-					</label>
+		<!-- Workspace Lateral: Inspector Contextual + Rail de Seções -->
+		<aside id="control-panel" class="studio-dock" aria-label="Painel de ferramentas do Studio">
+			<div id="studio-inspector" class="studio-inspector">
+				<div class="studio-inspector-header">
+					<h2 id="studio-inspector-title" class="studio-inspector-title">Chão</h2>
+					<p id="studio-inspector-subtitle" class="studio-inspector-subtitle">Clique nos cantos do piso para plotar e ajustar a área caminhável.</p>
 				</div>
 
-				<div class="control-row checkbox-row">
-					<label for="toggle-floor-edges">
-						<input id="toggle-floor-edges" type="checkbox" checked>
-						<span>Mostrar bordas dos triângulos</span>
-					</label>
-				</div>
-
-				<div class="control-row checkbox-row">
-					<label for="toggle-avatar">
-						<input id="toggle-avatar" type="checkbox" checked>
-						<span>Mostrar avatar no chão</span>
-					</label>
-				</div>
-
-				<div class="control-row">
-					<label for="fov-slider">
-						<span>Zoom / FOV (°)</span>
-						<strong id="fov-value">80°</strong>
-					</label>
-					<input id="fov-slider" type="range" min="20" max="100" step="1" value="30">
-				</div>
-			</div>
-
-			<div class="panel-section">
-				<h2 class="section-title">Avatar</h2>
-				<p class="panel-hint">WASD / Setas ou clique no retângulo amarelo no modo Andar.</p>
-
-				<div class="control-row">
-					<label for="avatar-model-select">
-						<span>Modelo do avatar</span>
-					</label>
-					<select id="avatar-model-select" style="width:100%;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.85);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);">
-						<option value="/assets/models/Xbot.glb" selected>Xbot (Atual)</option>
-						<option value="/assets/models/RobotExpressive.glb">RobotExpressive (Novo)</option>
-						<option value="/assets/models/Soldier.glb">Soldier</option>
-					</select>
-				</div>
-
-				<div class="control-row">
-					<label for="avatar-height-slider">
-						<span>Altura do avatar</span>
-						<strong id="avatar-height-value">175</strong>
-					</label>
-					<input id="avatar-height-slider" type="range" min="15" max="250" step="5" value="175">
-				</div>
-
-				<div class="control-row">
-					<label for="avatar-perspective-slider">
-						<span>Compensação de distância (%)</span>
-						<strong id="avatar-perspective-value">15%</strong>
-					</label>
-					<input id="avatar-perspective-slider" type="range" min="0" max="100" step="5" value="15">
-				</div>
-
-				<div class="control-row">
-					<label for="avatar-speed-slider">
-						<span>Velocidade de caminhada</span>
-						<strong id="avatar-speed-value">130</strong>
-					</label>
-					<input id="avatar-speed-slider" type="range" min="20" max="300" step="10" value="130">
-				</div>
-
-				<div class="control-row">
-					<label for="camera-follow-height-slider">
-						<span>Foco vertical da câmera (%)</span>
-						<strong id="camera-follow-height-value">75%</strong>
-					</label>
-					<input id="camera-follow-height-slider" type="range" min="0" max="100" step="5" value="75">
-				</div>
-
-				<div id="robot-controls" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.2);">
-					<div class="control-row">
-						<label for="robot-state-select">
-							<span>Estado (State)</span>
-						</label>
-						<select id="robot-state-select" style="width:100%;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.85);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);">
-							<option value="Idle" selected>Idle</option>
-							<option value="Walking">Walking</option>
-							<option value="Running">Running</option>
-							<option value="Dance">Dance</option>
-							<option value="Death">Death</option>
-							<option value="Sitting">Sitting</option>
-							<option value="Standing">Standing</option>
-						</select>
-					</div>
-
-					<div class="control-row">
-						<label><span>Emotes</span></label>
-						<div class="button-row" style="flex-wrap:wrap;gap:6px;">
-							<button class="panel-btn robot-emote-btn" data-emote="Jump" type="button">Jump</button>
-							<button class="panel-btn robot-emote-btn" data-emote="Yes" type="button">Yes</button>
-							<button class="panel-btn robot-emote-btn" data-emote="No" type="button">No</button>
-							<button class="panel-btn robot-emote-btn" data-emote="Wave" type="button">Wave</button>
-							<button class="panel-btn robot-emote-btn" data-emote="Punch" type="button">Punch</button>
-							<button class="panel-btn robot-emote-btn" data-emote="ThumbsUp" type="button">ThumbsUp</button>
+				<div class="studio-inspector-body">
+					<!-- SEÇÃO: AMBIENTE -->
+					<section class="studio-section-panel" data-studio-section-panel="environment" hidden>
+						<div class="panel-group">
+							<h3 class="section-title">Ambiente Ativo</h3>
+							<div class="control-row">
+								<label for="studio-env-select">
+									<span>Selecionar ambiente</span>
+								</label>
+								<select id="studio-env-select" class="studio-select">
+									<option value="">Carregando ambientes...</option>
+								</select>
+							</div>
+							<div class="button-row">
+								<button id="studio-new-env-btn" class="panel-btn" type="button">+ Novo Ambiente</button>
+							</div>
 						</div>
-					</div>
 
-					<div id="robot-expressions-container"></div>
+						<div class="panel-group">
+							<h3 class="section-title">Imagem 360°</h3>
+							<p class="panel-hint">Substitua a foto equiretangular deste ambiente mantendo o chão, objetos e reflexos já calibrados.</p>
+							<div class="button-row">
+								<button id="studio-replace-panorama-btn" class="panel-btn" type="button">Trocar Imagem 360°</button>
+								<input id="studio-replace-panorama-input" type="file" accept=".webp,.jpg,.jpeg,.png,image/webp,image/jpeg,image/png" hidden>
+							</div>
+						</div>
+
+						<div class="panel-group">
+							<h3 class="section-title">Câmera Inicial</h3>
+							<p class="panel-hint">Gire a câmera para o enquadramento desejado e clique abaixo para salvar como visão de abertura.</p>
+							<div class="button-row">
+								<button id="studio-set-initial-camera-btn" class="panel-btn panel-btn-primary" type="button">Definir Câmera Inicial</button>
+							</div>
+							<p id="studio-initial-camera-info" class="panel-hint studio-initial-camera-info"></p>
+						</div>
+
+						<div class="panel-group">
+							<h3 class="section-title">Atalhos Úteis</h3>
+							<p class="panel-hint">• Arraste na tela para girar a foto 360°.<br>• Use o scroll para ajustar o zoom (FOV).<br>• Pressione <strong>Espaço</strong> para ativar ou desativar o modo Andar.</p>
+						</div>
+					</section>
+
+					<!-- SEÇÃO: CHÃO -->
+					<section class="studio-section-panel is-active" data-studio-section-panel="floor">
+						<div id="marking-status" class="panel-status">Pontos pendentes: 0 | Chão: não gerado</div>
+
+						<div class="panel-group">
+							<h3 class="section-title">Plotagem do Piso</h3>
+							<div class="button-row">
+								<button id="undo-point-btn" class="panel-btn" type="button">Desfazer Ponto</button>
+								<button id="generate-floor-btn" class="panel-btn panel-btn-primary" type="button" disabled>Gerar Chão</button>
+							</div>
+							<div class="button-row">
+								<button id="clear-floor-btn" class="panel-btn panel-btn-warn" type="button">Limpar Tudo</button>
+							</div>
+						</div>
+
+						<div class="panel-group">
+							<h3 class="section-title">Formas do Chão</h3>
+							<div class="control-row">
+								<label for="floor-polygon-select">
+									<span>Forma selecionada</span>
+								</label>
+								<div class="button-row" style="align-items:center;margin-top:0;">
+									<select id="floor-polygon-select" class="studio-select" style="flex:1;" disabled>
+										<option value="-1">Nenhuma forma</option>
+									</select>
+									<button id="remove-floor-polygon-btn" class="panel-btn panel-btn-warn" type="button" disabled style="flex:0 0 auto;">Remover</button>
+								</div>
+							</div>
+							<p id="floor-editor-hint" class="panel-hint">Arraste pontos azuis/vermelhos para mover, puxe pontos verdes nas bordas para inserir, ou clique direito / Delete para remover.</p>
+						</div>
+
+						<div class="panel-group">
+							<h3 class="section-title">Guias Visuais</h3>
+							<div class="control-row checkbox-row">
+								<label for="toggle-floor-fill">
+									<input id="toggle-floor-fill" type="checkbox" checked>
+									<span>Mostrar preenchimento amarelo</span>
+								</label>
+							</div>
+							<div class="control-row checkbox-row">
+								<label for="toggle-floor-edges">
+									<input id="toggle-floor-edges" type="checkbox" checked>
+									<span>Mostrar bordas dos triângulos</span>
+								</label>
+							</div>
+						</div>
+					</section>
+
+					<!-- SEÇÃO: OBJETOS 3D (OCLUSÃO) -->
+					<section class="studio-section-panel" data-studio-section-panel="objects" hidden>
+						<p id="occluder-status" class="panel-status panel-status-soft">Clique os cantos da base NO CHÃO e gere o bloco.</p>
+
+						<div class="panel-group">
+							<h3 class="section-title">Criar Objeto 3D</h3>
+							<div class="control-row">
+								<label for="occluder-type-select">
+									<span>Modo de marcação</span>
+								</label>
+								<select id="occluder-type-select" class="studio-select">
+									<option value="floor" selected>Bloco no Chão (Extrusão)</option>
+									<option value="silhouette">Silhueta 2D / 3D (Forma Livre)</option>
+								</select>
+							</div>
+
+							<div class="button-row">
+								<button id="undo-occluder-btn" class="panel-btn" type="button">Desfazer Ponto</button>
+								<button id="generate-occluder-btn" class="panel-btn panel-btn-primary" type="button" disabled>Gerar Bloco</button>
+							</div>
+
+							<div class="button-row">
+								<button id="remove-occluder-btn" class="panel-btn panel-btn-warn" type="button" disabled>Remover Bloco</button>
+								<button id="clear-occluders-btn" class="panel-btn panel-btn-warn" type="button">Limpar Blocos</button>
+							</div>
+						</div>
+
+						<div class="panel-group">
+							<h3 class="section-title">Ajuste Fino</h3>
+							<div class="control-row">
+								<label for="occluder-select">
+									<span>Bloco selecionado</span>
+								</label>
+								<select id="occluder-select" class="studio-select">
+									<option value="">Nenhum bloco criado</option>
+								</select>
+							</div>
+
+							<div id="occluder-silhouette-controls" style="display:none;">
+								<div class="control-row">
+									<label for="occluder-distance-slider">
+										<span>Distância (Profundidade)</span>
+										<strong id="occluder-distance-value">180</strong>
+									</label>
+									<input id="occluder-distance-slider" type="range" min="20" max="800" step="5" value="180" disabled>
+								</div>
+
+								<div class="control-row">
+									<label for="occluder-thickness-slider">
+										<span>Espessura 3D (0 = plano)</span>
+										<strong id="occluder-thickness-value">0</strong>
+									</label>
+									<input id="occluder-thickness-slider" type="range" min="0" max="200" step="2" value="0" disabled>
+								</div>
+
+								<div class="control-row">
+									<label for="occluder-yaw-slider">
+										<span>Ângulo horizontal (Yaw °)</span>
+										<strong id="occluder-yaw-value">0°</strong>
+									</label>
+									<input id="occluder-yaw-slider" type="range" min="-70" max="70" step="1" value="0" disabled>
+								</div>
+
+								<div class="control-row">
+									<label for="occluder-pitch-slider">
+										<span>Inclinação (Pitch °)</span>
+										<strong id="occluder-pitch-value">0°</strong>
+									</label>
+									<input id="occluder-pitch-slider" type="range" min="-70" max="70" step="1" value="0" disabled>
+								</div>
+							</div>
+
+							<div id="occluder-floor-controls">
+								<div class="control-row">
+									<label for="occluder-height-slider">
+										<span>Altura do bloco</span>
+										<strong id="occluder-height-value">120</strong>
+									</label>
+									<input id="occluder-height-slider" type="range" min="10" max="400" step="5" value="120" disabled>
+								</div>
+
+								<div class="control-row">
+									<label for="occluder-width-slider">
+										<span>Largura do bloco</span>
+										<strong id="occluder-width-value">100%</strong>
+									</label>
+									<input id="occluder-width-slider" type="range" min="20" max="300" step="5" value="100" disabled>
+								</div>
+
+								<div class="control-row">
+									<label for="occluder-base-slider">
+										<span>Elevação (Cima/Baixo)</span>
+										<strong id="occluder-base-value">0</strong>
+									</label>
+									<input id="occluder-base-slider" type="range" min="-150" max="250" step="5" value="0" disabled>
+								</div>
+
+								<div class="control-row">
+									<label for="occluder-offset-slider">
+										<span>Avanço (Frente/Trás)</span>
+										<strong id="occluder-offset-value">0</strong>
+									</label>
+									<input id="occluder-offset-slider" type="range" min="-150" max="150" step="5" value="0" disabled>
+								</div>
+
+								<div class="control-row">
+									<label for="occluder-lateral-slider">
+										<span>Lateral (Esquerda/Direita)</span>
+										<strong id="occluder-lateral-value">0</strong>
+									</label>
+									<input id="occluder-lateral-slider" type="range" min="-150" max="150" step="5" value="0" disabled>
+								</div>
+
+								<div class="occluder-move-pad">
+									<div class="button-row" style="margin-top:0;">
+										<button id="occluder-move-up-btn" class="panel-btn" type="button" disabled>▲ Cima</button>
+										<button id="occluder-move-down-btn" class="panel-btn" type="button" disabled>▼ Baixo</button>
+									</div>
+									<div class="occluder-dpad">
+										<span class="occluder-dpad-spacer"></span>
+										<button id="occluder-move-fwd-btn" class="panel-btn" type="button" disabled>▲ Frente</button>
+										<span class="occluder-dpad-spacer"></span>
+										<button id="occluder-move-left-btn" class="panel-btn" type="button" disabled>◀ Esq</button>
+										<button id="occluder-move-reset-btn" class="panel-btn" type="button" title="Zerar posição do bloco" disabled>↺ Centro</button>
+										<button id="occluder-move-right-btn" class="panel-btn" type="button" disabled>Dir ▶</button>
+										<span class="occluder-dpad-spacer"></span>
+										<button id="occluder-move-back-btn" class="panel-btn" type="button" disabled>▼ Trás</button>
+										<span class="occluder-dpad-spacer"></span>
+									</div>
+								</div>
+							</div>
+						</div>
+
+						<div class="panel-group">
+							<h3 class="section-title">Visualização & Oclusão</h3>
+							<div class="control-row checkbox-row">
+								<label for="toggle-occluder-preview">
+									<input id="toggle-occluder-preview" type="checkbox">
+									<span>Mostrar blocos (calibração)</span>
+								</label>
+							</div>
+							<div class="control-row checkbox-row">
+								<label for="toggle-occluder-enabled">
+									<input id="toggle-occluder-enabled" type="checkbox" checked>
+									<span>Ativar oclusão (passar por trás)</span>
+								</label>
+							</div>
+						</div>
+					</section>
+
+					<!-- SEÇÃO: REFLEXOS 3D -->
+					<section class="studio-section-panel" data-studio-section-panel="reflections" hidden>
+						<p id="mirror-status" class="panel-status panel-status-soft">Clique os cantos do espelho/vidro na foto (mín. 3) e gere o reflexo.</p>
+
+						<div class="panel-group">
+							<h3 class="section-title">Criar Reflexo</h3>
+							<div class="button-row">
+								<button id="undo-mirror-btn" class="panel-btn" type="button">Desfazer Ponto</button>
+								<button id="generate-mirror-btn" class="panel-btn panel-btn-primary" type="button" disabled>Gerar Reflexo</button>
+							</div>
+							<div class="button-row">
+								<button id="remove-mirror-btn" class="panel-btn panel-btn-warn" type="button" disabled>Remover Reflexo</button>
+								<button id="clear-mirror-btn" class="panel-btn panel-btn-warn" type="button">Limpar Reflexos</button>
+							</div>
+						</div>
+
+						<div class="panel-group">
+							<h3 class="section-title">Reflexo Selecionado</h3>
+							<div class="control-row">
+								<label for="mirror-select">
+									<span>Lista de reflexos</span>
+								</label>
+								<select id="mirror-select" class="studio-select" disabled>
+									<option value="-1">Nenhum reflexo criado</option>
+								</select>
+							</div>
+
+							<div class="control-row">
+								<label for="mirror-name-input">
+									<span>Nome do reflexo</span>
+								</label>
+								<input id="mirror-name-input" class="studio-input" type="text" placeholder="Ex: TV, Porta de Vidro, Espelho" disabled>
+							</div>
+
+							<p id="mirror-editor-hint" class="panel-hint">Arraste pontos ciano/laranja para mover, puxe pontos verdes nas bordas para inserir, ou clique direito / Delete para remover.</p>
+
+							<div class="control-row checkbox-row">
+								<label for="toggle-mirror">
+									<input id="toggle-mirror" type="checkbox" checked disabled>
+									<span>Ativar reflexo selecionado</span>
+								</label>
+							</div>
+
+							<div class="control-row checkbox-row">
+								<label for="toggle-mirror-outline">
+									<input id="toggle-mirror-outline" type="checkbox">
+									<span>Mostrar moldura guia</span>
+								</label>
+							</div>
+						</div>
+
+						<div class="panel-group">
+							<h3 class="section-title">Calibração</h3>
+							<div class="control-row">
+								<label for="mirror-distance-slider">
+									<span>Distância do reflexo</span>
+									<strong id="mirror-distance-value">220</strong>
+								</label>
+								<input id="mirror-distance-slider" type="range" min="60" max="480" step="5" value="220" disabled>
+							</div>
+
+							<div class="control-row">
+								<label for="mirror-yaw-slider">
+									<span>Ângulo da parede (°)</span>
+									<strong id="mirror-yaw-value">0°</strong>
+								</label>
+								<input id="mirror-yaw-slider" type="range" min="-70" max="70" step="1" value="0" disabled>
+							</div>
+
+							<div class="control-row">
+								<label for="mirror-opacity-slider">
+									<span>Intensidade do reflexo (%)</span>
+									<strong id="mirror-opacity-value">100%</strong>
+								</label>
+								<input id="mirror-opacity-slider" type="range" min="10" max="100" step="5" value="100" disabled>
+							</div>
+						</div>
+					</section>
+
+					<!-- SEÇÃO: AVATAR & CÂMERA -->
+					<section class="studio-section-panel" data-studio-section-panel="avatar" hidden>
+						<div class="panel-group">
+							<h3 class="section-title">Exibição & Câmera</h3>
+							<div class="control-row checkbox-row">
+								<label for="toggle-avatar">
+									<input id="toggle-avatar" type="checkbox" checked>
+									<span>Mostrar avatar no chão</span>
+								</label>
+							</div>
+
+							<div class="control-row">
+								<label for="fov-slider">
+									<span>Zoom / FOV (°)</span>
+									<strong id="fov-value">80°</strong>
+								</label>
+								<input id="fov-slider" type="range" min="20" max="100" step="1" value="30">
+							</div>
+
+							<div class="control-row">
+								<label for="camera-follow-height-slider">
+									<span>Foco vertical da câmera (%)</span>
+									<strong id="camera-follow-height-value">75%</strong>
+								</label>
+								<input id="camera-follow-height-slider" type="range" min="0" max="100" step="5" value="75">
+							</div>
+						</div>
+
+						<div class="panel-group">
+							<h3 class="section-title">Calibração do Avatar</h3>
+							<p class="panel-hint">Use WASD / Setas, joystick ou clique no chão no modo Andar.</p>
+
+							<div class="control-row">
+								<label for="avatar-model-select">
+									<span>Modelo do avatar</span>
+								</label>
+								<select id="avatar-model-select" class="studio-select">
+									<option value="/assets/models/Xbot.glb" selected>Xbot (Atual)</option>
+									<option value="/assets/models/RobotExpressive.glb">RobotExpressive (Novo)</option>
+									<option value="/assets/models/Soldier.glb">Soldier</option>
+								</select>
+							</div>
+
+							<div class="control-row">
+								<label for="avatar-height-slider">
+									<span>Altura do avatar</span>
+									<strong id="avatar-height-value">175</strong>
+								</label>
+								<input id="avatar-height-slider" type="range" min="15" max="250" step="5" value="175">
+							</div>
+
+							<div class="control-row">
+								<label for="avatar-perspective-slider">
+									<span>Compensação de distância (%)</span>
+									<strong id="avatar-perspective-value">15%</strong>
+								</label>
+								<input id="avatar-perspective-slider" type="range" min="0" max="100" step="5" value="15">
+							</div>
+
+							<div class="control-row">
+								<label for="avatar-speed-slider">
+									<span>Velocidade de caminhada</span>
+									<strong id="avatar-speed-value">130</strong>
+								</label>
+								<input id="avatar-speed-slider" type="range" min="20" max="300" step="10" value="130">
+							</div>
+
+							<div id="robot-controls" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.2);">
+								<div class="control-row">
+									<label for="robot-state-select">
+										<span>Estado (State)</span>
+									</label>
+									<select id="robot-state-select" class="studio-select">
+										<option value="Idle" selected>Idle</option>
+										<option value="Walking">Walking</option>
+										<option value="Running">Running</option>
+										<option value="Dance">Dance</option>
+										<option value="Death">Death</option>
+										<option value="Sitting">Sitting</option>
+										<option value="Standing">Standing</option>
+									</select>
+								</div>
+
+								<div class="control-row">
+									<label><span>Emotes</span></label>
+									<div class="button-row" style="flex-wrap:wrap;gap:6px;">
+										<button class="panel-btn robot-emote-btn" data-emote="Jump" type="button">Jump</button>
+										<button class="panel-btn robot-emote-btn" data-emote="Yes" type="button">Yes</button>
+										<button class="panel-btn robot-emote-btn" data-emote="No" type="button">No</button>
+										<button class="panel-btn robot-emote-btn" data-emote="Wave" type="button">Wave</button>
+										<button class="panel-btn robot-emote-btn" data-emote="Punch" type="button">Punch</button>
+										<button class="panel-btn robot-emote-btn" data-emote="ThumbsUp" type="button">ThumbsUp</button>
+									</div>
+								</div>
+
+								<div id="robot-expressions-container"></div>
+							</div>
+						</div>
+					</section>
+				</div>
+
+				<div class="studio-inspector-statusbar">
+					<p id="studio-env-status" class="studio-env-status studio-footer-status" aria-live="polite"></p>
 				</div>
 			</div>
 
-			<div class="panel-section">
-				<h2 class="section-title">Reflexos 3D</h2>
-				<p id="mirror-status" class="panel-hint">Selecione "Reflexo", clique os cantos na foto (mín. 3) e gere o plano refletor.</p>
+			<!-- Rail Vertical de Seções (menus roláveis + Salvar fixo no rodapé) -->
+			<div id="studio-section-rail" class="studio-section-rail">
+				<nav class="studio-rail-items" role="tablist" aria-label="Seções do Studio" aria-orientation="vertical">
+					<button class="rail-btn" type="button" role="tab" aria-selected="false" data-studio-section-btn="environment" title="Ambiente e Câmera Inicial">
+						<svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<circle cx="12" cy="12" r="9"/>
+							<path d="M3 12h18"/>
+							<path d="M12 3a13 13 0 0 1 0 18"/>
+							<path d="M12 3a13 13 0 0 0 0 18"/>
+						</svg>
+						<span>Ambiente</span>
+					</button>
 
-				<div class="button-row">
-					<button id="undo-mirror-btn" class="panel-btn" type="button">Desfazer Ponto</button>
-					<button id="generate-mirror-btn" class="panel-btn panel-btn-primary" type="button" disabled>Gerar Reflexo</button>
-				</div>
+					<button class="rail-btn is-active" type="button" role="tab" aria-selected="true" data-studio-section-btn="floor" title="Plotar e editar o chão">
+						<svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<polygon points="12 3 21 8.5 12 14 3 8.5 12 3"/>
+							<polyline points="3 14.5 12 20 21 14.5"/>
+						</svg>
+						<span>Chão</span>
+					</button>
 
-				<div class="button-row">
-					<button id="remove-mirror-btn" class="panel-btn panel-btn-warn" type="button" disabled>Remover Reflexo</button>
-					<button id="clear-mirror-btn" class="panel-btn panel-btn-warn" type="button">Limpar Reflexos</button>
-				</div>
+					<button class="rail-btn" type="button" role="tab" aria-selected="false" data-studio-section-btn="objects" title="Blocos 3D e oclusão">
+						<svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+							<path d="m3.3 7 8.7 5 8.7-5"/>
+							<path d="M12 22V12"/>
+						</svg>
+						<span>Objetos</span>
+					</button>
 
-				<div class="control-row" style="margin-top:8px;">
-					<label for="mirror-select">
-						<span>Reflexo selecionado</span>
-					</label>
-					<select id="mirror-select" class="studio-select" disabled>
-						<option value="-1">Nenhum reflexo criado</option>
-					</select>
-				</div>
+					<button class="rail-btn" type="button" role="tab" aria-selected="false" data-studio-section-btn="reflections" title="Espelhos, vidros e reflexos">
+						<svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<rect x="4" y="3" width="16" height="18" rx="2"/>
+							<path d="m8 9 4-4"/>
+							<path d="m8 15 8-8"/>
+						</svg>
+						<span>Reflexos</span>
+					</button>
 
-				<div class="control-row">
-					<label for="mirror-name-input">
-						<span>Nome do reflexo</span>
-					</label>
-					<input id="mirror-name-input" type="text" placeholder="Ex: TV, Porta de Vidro, Espelho" disabled style="width:100%;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.85);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);box-sizing:border-box;">
-				</div>
+					<button class="rail-btn" type="button" role="tab" aria-selected="false" data-studio-section-btn="avatar" title="Avatar e Câmera">
+						<svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<circle cx="12" cy="7" r="4"/>
+							<path d="M5.5 21a6.5 6.5 0 0 1 13 0"/>
+						</svg>
+						<span>Avatar</span>
+					</button>
+				</nav>
 
-				<p id="mirror-editor-hint" class="panel-hint">Arraste pontos ciano/laranja para mover, puxe pontos verdes nas bordas para inserir, ou clique direito / Delete para remover.</p>
-
-				<div class="control-row checkbox-row" style="margin-top:8px;">
-					<label for="toggle-mirror">
-						<input id="toggle-mirror" type="checkbox" checked disabled>
-						<span>Ativar reflexo selecionado</span>
-					</label>
-				</div>
-
-				<div class="control-row checkbox-row">
-					<label for="toggle-mirror-outline">
-						<input id="toggle-mirror-outline" type="checkbox">
-						<span>Mostrar moldura guia</span>
-					</label>
-				</div>
-
-				<div class="control-row">
-					<label for="mirror-distance-slider">
-						<span>Distância do reflexo</span>
-						<strong id="mirror-distance-value">220</strong>
-					</label>
-					<input id="mirror-distance-slider" type="range" min="60" max="480" step="5" value="220" disabled>
-				</div>
-
-				<div class="control-row">
-					<label for="mirror-yaw-slider">
-						<span>Ângulo da parede (°)</span>
-						<strong id="mirror-yaw-value">0°</strong>
-					</label>
-					<input id="mirror-yaw-slider" type="range" min="-70" max="70" step="1" value="0" disabled>
-				</div>
-
-				<div class="control-row">
-					<label for="mirror-opacity-slider">
-						<span>Intensidade do reflexo (%)</span>
-						<strong id="mirror-opacity-value">100%</strong>
-					</label>
-					<input id="mirror-opacity-slider" type="range" min="10" max="100" step="5" value="100" disabled>
-				</div>
-			</div>
-
-			<div class="panel-section">
-				<h2 class="section-title">Blocos 3D (Oclusão)</h2>
-				<p id="occluder-status" class="panel-hint">Selecione "Blocos 3D", clique os cantos da base NO CHÃO e gere o bloco.</p>
-
-				<div class="control-row">
-					<label for="occluder-type-select">
-						<span>Modo de marcação</span>
-					</label>
-					<select id="occluder-type-select" style="width:100%;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.85);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);">
-						<option value="floor" selected>Bloco no Chão (Extrusão)</option>
-						<option value="silhouette">Silhueta 2D / 3D (Forma Livre)</option>
-					</select>
-				</div>
-
-				<div class="button-row">
-					<button id="undo-occluder-btn" class="panel-btn" type="button">Desfazer Ponto</button>
-					<button id="generate-occluder-btn" class="panel-btn panel-btn-primary" type="button" disabled>Gerar Bloco</button>
-				</div>
-
-				<div class="button-row">
-					<button id="remove-occluder-btn" class="panel-btn panel-btn-warn" type="button" disabled>Remover Bloco</button>
-					<button id="clear-occluders-btn" class="panel-btn panel-btn-warn" type="button">Limpar Blocos</button>
-				</div>
-
-				<div class="control-row" style="margin-top:8px;">
-					<label for="occluder-select">
-						<span>Bloco selecionado</span>
-					</label>
-					<select id="occluder-select" style="width:100%;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.85);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);">
-						<option value="">Nenhum bloco criado</option>
-					</select>
-				</div>
-
-				<div id="occluder-silhouette-controls" style="display:none;">
-					<div class="control-row">
-						<label for="occluder-distance-slider">
-							<span>Distância (Profundidade)</span>
-							<strong id="occluder-distance-value">180</strong>
-						</label>
-						<input id="occluder-distance-slider" type="range" min="20" max="800" step="5" value="180" disabled>
-					</div>
-
-					<div class="control-row">
-						<label for="occluder-thickness-slider">
-							<span>Espessura 3D (0 = plano)</span>
-							<strong id="occluder-thickness-value">0</strong>
-						</label>
-						<input id="occluder-thickness-slider" type="range" min="0" max="200" step="2" value="0" disabled>
-					</div>
-
-					<div class="control-row">
-						<label for="occluder-yaw-slider">
-							<span>Ângulo horizontal (Yaw °)</span>
-							<strong id="occluder-yaw-value">0°</strong>
-						</label>
-						<input id="occluder-yaw-slider" type="range" min="-70" max="70" step="1" value="0" disabled>
-					</div>
-
-					<div class="control-row">
-						<label for="occluder-pitch-slider">
-							<span>Inclinação (Pitch °)</span>
-							<strong id="occluder-pitch-value">0°</strong>
-						</label>
-						<input id="occluder-pitch-slider" type="range" min="-70" max="70" step="1" value="0" disabled>
-					</div>
-				</div>
-
-				<div id="occluder-floor-controls">
-					<div class="control-row">
-						<label for="occluder-height-slider">
-							<span>Altura do bloco</span>
-							<strong id="occluder-height-value">120</strong>
-						</label>
-						<input id="occluder-height-slider" type="range" min="10" max="400" step="5" value="120" disabled>
-					</div>
-
-					<div class="control-row">
-						<label for="occluder-width-slider">
-							<span>Largura do bloco</span>
-							<strong id="occluder-width-value">100%</strong>
-						</label>
-						<input id="occluder-width-slider" type="range" min="20" max="300" step="5" value="100" disabled>
-					</div>
-
-					<div class="control-row">
-						<label for="occluder-base-slider">
-							<span>Elevação (Cima/Baixo)</span>
-							<strong id="occluder-base-value">0</strong>
-						</label>
-						<input id="occluder-base-slider" type="range" min="-150" max="250" step="5" value="0" disabled>
-					</div>
-
-					<div class="control-row">
-						<label for="occluder-offset-slider">
-							<span>Avanço (Frente/Trás)</span>
-							<strong id="occluder-offset-value">0</strong>
-						</label>
-						<input id="occluder-offset-slider" type="range" min="-150" max="150" step="5" value="0" disabled>
-					</div>
-
-					<div class="control-row">
-						<label for="occluder-lateral-slider">
-							<span>Lateral (Esquerda/Direita)</span>
-							<strong id="occluder-lateral-value">0</strong>
-						</label>
-						<input id="occluder-lateral-slider" type="range" min="-150" max="150" step="5" value="0" disabled>
-					</div>
-
-					<div class="occluder-move-pad">
-						<div class="button-row" style="margin-top:0;">
-							<button id="occluder-move-up-btn" class="panel-btn" type="button" disabled>▲ Cima</button>
-							<button id="occluder-move-down-btn" class="panel-btn" type="button" disabled>▼ Baixo</button>
-						</div>
-						<div class="occluder-dpad">
-							<span class="occluder-dpad-spacer"></span>
-							<button id="occluder-move-fwd-btn" class="panel-btn" type="button" disabled>▲ Frente</button>
-							<span class="occluder-dpad-spacer"></span>
-							<button id="occluder-move-left-btn" class="panel-btn" type="button" disabled>◀ Esq</button>
-							<button id="occluder-move-reset-btn" class="panel-btn" type="button" title="Zerar posição do bloco" disabled>↺ Centro</button>
-							<button id="occluder-move-right-btn" class="panel-btn" type="button" disabled>Dir ▶</button>
-							<span class="occluder-dpad-spacer"></span>
-							<button id="occluder-move-back-btn" class="panel-btn" type="button" disabled>▼ Trás</button>
-							<span class="occluder-dpad-spacer"></span>
-						</div>
-					</div>
-				</div>
-
-				<div class="control-row checkbox-row">
-					<label for="toggle-occluder-preview">
-						<input id="toggle-occluder-preview" type="checkbox">
-						<span>Mostrar blocos (calibração)</span>
-					</label>
-				</div>
-
-				<div class="control-row checkbox-row">
-					<label for="toggle-occluder-enabled">
-						<input id="toggle-occluder-enabled" type="checkbox" checked>
-						<span>Ativar oclusão (passar por trás)</span>
-					</label>
+				<div class="studio-rail-footer">
+					<button id="studio-save-env-btn" class="rail-save-btn" type="button" title="Salvar alterações do ambiente">
+						<svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<polyline points="20 6 9 17 4 12"/>
+						</svg>
+						<span>Salvar</span>
+					</button>
 				</div>
 			</div>
 		</aside>

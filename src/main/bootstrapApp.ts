@@ -27,8 +27,10 @@ import {
 import { HttpTourWriter } from '@infrastructure/repositories/HttpTourWriter';
 import { LegacySceneEngineAdapter } from '@infrastructure/three/legacy/LegacySceneEngineAdapter';
 import { StudioEnvironmentController } from '@presentation/controllers/StudioEnvironmentController';
+import { StudioWorkspaceController } from '@presentation/controllers/StudioWorkspaceController';
 import { AppShellView } from '@presentation/views/AppShellView';
 import { StudioEnvironmentView } from '@presentation/views/StudioEnvironmentView';
+import { StudioWorkspaceView } from '@presentation/views/StudioWorkspaceView';
 
 export async function bootstrapApp(explicitMode?: AppModeType): Promise<void> {
   const resolveSessionConfig = new ResolveAppSessionConfigUseCase();
@@ -67,6 +69,16 @@ export async function bootstrapApp(explicitMode?: AppModeType): Promise<void> {
     sessionConfig,
     environmentResult.ok ? environmentResult.value : undefined,
   );
+
+  if (sessionConfig.isStudio) {
+    const workspaceView = new StudioWorkspaceView(document);
+    const workspaceController = new StudioWorkspaceController({
+      view: workspaceView,
+      interactionPort: sceneRuntime,
+      initialSection: 'floor',
+    });
+    workspaceController.init();
+  }
 
   if (sessionConfig.isStudio && environmentResult.ok) {
     // Atendido pelo CachedTourRepository sem segundo fetch HTTP
