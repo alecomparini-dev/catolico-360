@@ -147,6 +147,10 @@ export class FloorVertexEditor {
     }
   }
 
+  getRootGroup(): THREE.Group {
+    return this.rootGroup;
+  }
+
   isActive(): boolean {
     return this.active;
   }
