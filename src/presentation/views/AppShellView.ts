@@ -10,6 +10,7 @@ export class AppShellView implements IAppShellPort {
     this.doc.body.dataset.appMode = config.mode;
 
     const menuToggleBtn = this.doc.getElementById('menu-toggle-btn');
+    const studioTopbar = this.doc.getElementById('studio-topbar');
     const controlPanel = this.doc.getElementById('control-panel');
     const infoBanner = this.doc.getElementById('info');
     const toggleFloorFill = this.doc.getElementById('toggle-floor-fill') as HTMLInputElement | null;
@@ -19,6 +20,7 @@ export class AppShellView implements IAppShellPort {
 
     if (!visualization.showStudioMenu) {
       menuToggleBtn?.remove();
+      studioTopbar?.remove();
       controlPanel?.remove();
     }
 

@@ -1,15 +1,23 @@
 import type { AppSessionConfigDTO } from '@application/dtos/AppSessionConfigDTO';
 import type { EnvironmentConfig, PanoramaConfig } from '@domain/entities/Environment';
 import type { SpawnCameraOrientation } from '@domain/value-objects/SpawnPoint';
+import type { StudioInteractionMode } from '@domain/value-objects/StudioWorkspace';
 
 export interface ISceneRuntimePort {
   start(config: AppSessionConfigDTO, environment?: EnvironmentConfig): void;
 }
 
 /**
+ * Focused port for switching Studio canvas interaction modes (ISP).
+ */
+export interface IStudioInteractionPort {
+  setInteractionMode(mode: StudioInteractionMode): void;
+}
+
+/**
  * Extended runtime controls used exclusively in Studio mode (ISP).
  */
-export interface IStudioScenePort extends ISceneRuntimePort {
+export interface IStudioScenePort extends ISceneRuntimePort, IStudioInteractionPort {
   loadEnvironment(environment: EnvironmentConfig, cacheBuster?: number): void;
   reloadPanorama(panorama: PanoramaConfig, cacheBuster?: number): void;
   captureEnvironmentSnapshot(base: EnvironmentConfig): EnvironmentConfig;

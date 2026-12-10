@@ -1,6 +1,7 @@
 import type { EnvironmentConfig, PanoramaConfig } from '@domain/entities/Environment';
 import type { VisualizationPolicy } from '@domain/value-objects/AppMode';
 import type { SpawnCameraOrientation } from '@domain/value-objects/SpawnPoint';
+import type { StudioInteractionMode } from '@domain/value-objects/StudioWorkspace';
 
 export interface LegacySceneOptions {
   readonly visualization?: Partial<VisualizationPolicy>;
@@ -12,6 +13,7 @@ export interface LegacySceneHandle {
   reloadPanorama(panorama: PanoramaConfig, cacheBuster?: number): void;
   captureEnvironmentSnapshot(base: EnvironmentConfig): EnvironmentConfig;
   captureCameraOrientation(): SpawnCameraOrientation;
+  setInteractionMode(mode: StudioInteractionMode): void;
 }
 
 export function startLegacyScene(options?: LegacySceneOptions): LegacySceneHandle;

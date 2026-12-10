@@ -2142,8 +2142,16 @@ export function startLegacyScene( options = {} ) {
 
 				}
 
-				ui.modeMarkBtn.classList.toggle( 'is-active', interactionMode === 'mark' );
-				ui.modeWalkBtn.classList.toggle( 'is-active', interactionMode === 'walk' );
+				if ( ui.modeMarkBtn ) {
+
+					ui.modeMarkBtn.classList.toggle( 'is-active', interactionMode === 'mark' );
+
+				}
+				if ( ui.modeWalkBtn ) {
+
+					ui.modeWalkBtn.classList.toggle( 'is-active', interactionMode === 'walk' );
+
+				}
 				if ( floorVertexEditor ) {
 
 					const editorActive = Boolean( visualization.showStudioMenu && interactionMode === 'mark' );
@@ -3778,43 +3786,55 @@ export function startLegacyScene( options = {} ) {
 
 				setupJoystick();
 
-				if ( ! visualization.showStudioMenu || ! ui.controlPanel || ! ui.menuToggleBtn ) {
+				if ( ! visualization.showStudioMenu || ! ui.controlPanel ) {
 
 					return;
 
 				}
 
-				const setMenuOpen = ( isOpen ) => {
+				if ( ui.menuToggleBtn ) {
 
-					ui.controlPanel.classList.toggle( 'is-collapsed', ! isOpen );
-					ui.menuToggleBtn.classList.toggle( 'is-open', isOpen );
-					ui.menuToggleBtn.setAttribute( 'aria-expanded', String( isOpen ) );
-					ui.menuToggleIcon.innerHTML = isOpen ? '&#10005;' : '&#9776;';
-					ui.menuToggleLabel.textContent = isOpen ? 'Fechar' : 'Menu';
+					const setMenuOpen = ( isOpen ) => {
 
-				};
+						ui.controlPanel.classList.toggle( 'is-collapsed', ! isOpen );
+						ui.menuToggleBtn.classList.toggle( 'is-open', isOpen );
+						ui.menuToggleBtn.setAttribute( 'aria-expanded', String( isOpen ) );
+						if ( ui.menuToggleIcon ) ui.menuToggleIcon.innerHTML = isOpen ? '&#10005;' : '&#9776;';
+						if ( ui.menuToggleLabel ) ui.menuToggleLabel.textContent = isOpen ? 'Fechar' : 'Menu';
 
-				ui.menuToggleBtn.addEventListener( 'click', ( e ) => {
+					};
 
-					e.stopPropagation();
-					const isCurrentlyOpen = ! ui.controlPanel.classList.contains( 'is-collapsed' );
-					setMenuOpen( ! isCurrentlyOpen );
+					ui.menuToggleBtn.addEventListener( 'click', ( e ) => {
 
-				} );
+						e.stopPropagation();
+						const isCurrentlyOpen = ! ui.controlPanel.classList.contains( 'is-collapsed' );
+						setMenuOpen( ! isCurrentlyOpen );
 
-				ui.modeMarkBtn.addEventListener( 'click', () => {
+					} );
 
-					interactionMode = 'mark';
-					updateUiStatus();
+				}
 
-				} );
+				if ( ui.modeMarkBtn ) {
 
-				ui.modeWalkBtn.addEventListener( 'click', () => {
+					ui.modeMarkBtn.addEventListener( 'click', () => {
 
-					interactionMode = 'walk';
-					updateUiStatus();
+						interactionMode = 'mark';
+						updateUiStatus();
 
-				} );
+					} );
+
+				}
+
+				if ( ui.modeWalkBtn ) {
+
+					ui.modeWalkBtn.addEventListener( 'click', () => {
+
+						interactionMode = 'walk';
+						updateUiStatus();
+
+					} );
+
+				}
 
 				if ( ui.modeMirrorBtn ) {
 
@@ -5696,6 +5716,17 @@ export function startLegacyScene( options = {} ) {
 						{ x: controls.target.x, y: controls.target.y, z: controls.target.z },
 						Math.round( camera.fov )
 					);
+
+				},
+				setInteractionMode( mode ) {
+
+					if ( mode !== 'mark' && mode !== 'walk' && mode !== 'mirror' && mode !== 'occluder' ) {
+
+						return;
+
+					}
+					interactionMode = mode;
+					updateUiStatus();
 
 				},
 			};
