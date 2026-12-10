@@ -28,7 +28,7 @@ const VIEWER_VISUALIZATION_POLICY: VisualizationPolicy = Object.freeze({
 
 const STUDIO_VISUALIZATION_POLICY: VisualizationPolicy = Object.freeze({
   showStudioMenu: true,
-  showInfoBanner: true,
+  showInfoBanner: false,
   showFloorFill: true,
   showFloorEdges: true,
   showWalkPath: true,
