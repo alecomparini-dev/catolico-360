@@ -11,6 +11,20 @@ app.use(express.static(path.join(__dirname), {
 	extensions: ['html'],
 }));
 
+// Fallback de rotas limpas para o Studio (/studio e /studio/:envId)
+app.get(['/studio', '/studio/:envId'], (_req, res) => {
+	res.sendFile(path.join(__dirname, 'studio.html'));
+});
+
+// Fallback de rotas limpas para ambientes do Viewer (/:envId, ex: /entrada)
+app.get('/:envId', (req, res, next) => {
+	if (req.params.envId.includes('.')) {
+		next();
+		return;
+	}
+	res.sendFile(path.join(__dirname, 'index.html'));
+});
+
 function getLocalWifiIps() {
 	const interfaces = os.networkInterfaces();
 	const ips = [];

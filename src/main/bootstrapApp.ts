@@ -9,6 +9,10 @@ import type { TourConfig } from '@domain/entities/TourGraph';
 import type { IEnvironmentWriter } from '@domain/repositories/IEnvironmentRepository';
 import type { ITourWriter } from '@domain/repositories/ITourRepository';
 import { buildEnvironmentConfigPath } from '@domain/services/EnvironmentFactory';
+import {
+  buildStudioEnvironmentPath,
+  resolveRequestedEnvironmentId,
+} from '@domain/services/EnvironmentRouteResolver';
 import type { AppModeType } from '@domain/value-objects/AppMode';
 import { CachedEnvironmentRepository } from '@infrastructure/repositories/CachedEnvironmentRepository';
 import { CachedTourRepository } from '@infrastructure/repositories/CachedTourRepository';
@@ -47,7 +51,10 @@ export async function bootstrapApp(explicitMode?: AppModeType): Promise<void> {
     environmentRepository,
   );
 
-  const requestedEnvId = new URLSearchParams(window.location.search).get('env');
+  const requestedEnvId = resolveRequestedEnvironmentId(
+    window.location.pathname,
+    window.location.search,
+  );
   const environmentResult = await loadInitialEnvironment.execute(requestedEnvId);
 
   if (!environmentResult.ok) {
@@ -105,9 +112,8 @@ export async function bootstrapApp(explicitMode?: AppModeType): Promise<void> {
       saveEnvironment: new SaveEnvironmentUseCase(environmentWriter, tourWriter),
       replacePanorama: new ReplacePanoramaUseCase(panoramaProcessor, environmentWriter),
       onUrlEnvironmentChange: (envId) => {
-        const url = new URL(window.location.href);
-        url.searchParams.set('env', envId);
-        window.history.replaceState({}, '', url.toString());
+        const nextPath = buildStudioEnvironmentPath(envId);
+        window.history.replaceState({}, '', nextPath);
       },
     });
 

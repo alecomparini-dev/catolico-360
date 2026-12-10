@@ -420,7 +420,7 @@ export function startLegacyScene( options = {} ) {
 
 				}
 
-				loadAvatar( './assets/models/Xbot.glb' );
+				loadAvatar( '/assets/models/Xbot.glb' );
 
 			}
 
