@@ -11,6 +11,33 @@ const VALID_ENV_ID_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_UPLOAD_BYTES = 64 * 1024 * 1024; // 64 MB for high-res 360° panoramas
 const SUPPORTED_EXTENSIONS = new Set(['.webp', '.jpg', '.jpeg', '.png']);
 const CUBEMAP_FACES = ['px.webp', 'nx.webp', 'py.webp', 'ny.webp', 'pz.webp', 'nz.webp'];
+const STATIC_PREFIXES = ['/api/', '/@', '/src/', '/node_modules/', '/environments/', '/assets/', '/vendor/'];
+
+function rewriteSpaRoute(req: IncomingMessage): void {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return;
+  }
+
+  const rawUrl = req.url ?? '';
+  const queryIndex = rawUrl.indexOf('?');
+  const pathname = queryIndex >= 0 ? rawUrl.slice(0, queryIndex) : rawUrl;
+  const query = queryIndex >= 0 ? rawUrl.slice(queryIndex) : '';
+
+  if (STATIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+    return;
+  }
+
+  // Rewrite /studio and /studio/<envId> to /studio.html
+  if (pathname === '/studio' || pathname === '/studio/' || /^\/studio\/[^/.]+(?:\/)?$/.test(pathname)) {
+    req.url = `/studio.html${query}`;
+    return;
+  }
+
+  // Rewrite single-segment environment paths like /entrada to /index.html
+  if (/^\/[^/.]+(?:\/)?$/.test(pathname)) {
+    req.url = `/index.html${query}`;
+  }
+}
 
 function sendJson(res: ServerResponse, statusCode: number, payload: unknown): void {
   res.statusCode = statusCode;
@@ -61,6 +88,11 @@ export function studioApiPlugin(rootDir: string): Plugin {
   return {
     name: 'catolico-360-studio-api',
     configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        rewriteSpaRoute(req);
+        next();
+      });
+
       server.middlewares.use(async (req, res, next) => {
         const rawUrl = req.url ?? '';
         const pathname = rawUrl.split('?')[0] ?? '';
@@ -169,6 +201,12 @@ export function studioApiPlugin(rootDir: string): Plugin {
           const message = error instanceof Error ? error.message : String(error);
           sendJson(res, 500, { error: message });
         }
+      });
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        rewriteSpaRoute(req);
+        next();
       });
     },
   };

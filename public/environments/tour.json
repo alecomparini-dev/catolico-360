@@ -6,6 +6,11 @@
       "id": "sala",
       "name": "Sala Principal",
       "configPath": "/environments/sala/environment.json"
+    },
+    {
+      "id": "entrada",
+      "name": "entrada",
+      "configPath": "/environments/entrada/environment.json"
     }
   ],
   "transitions": []

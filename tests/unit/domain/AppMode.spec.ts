@@ -8,10 +8,12 @@ describe('AppMode', () => {
     expect(AppMode.fromPathname('/ambiente/sala').type).toBe('viewer');
   });
 
-  it('resolves studio mode for /studio and /studio.html pathnames', () => {
+  it('resolves studio mode for /studio, /studio.html and /studio/:envId pathnames', () => {
     expect(AppMode.fromPathname('/studio').type).toBe('studio');
     expect(AppMode.fromPathname('/studio.html').type).toBe('studio');
     expect(AppMode.fromPathname('/STUDIO.HTML/').type).toBe('studio');
+    expect(AppMode.fromPathname('/studio/entrada').type).toBe('studio');
+    expect(AppMode.fromPathname('/studio/capela-lateral/').type).toBe('studio');
   });
 
   it('disables studio menu, yellow floor fill and triangle edges in viewer mode', () => {

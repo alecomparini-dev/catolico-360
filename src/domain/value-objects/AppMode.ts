@@ -49,10 +49,21 @@ export class AppMode {
   }
 
   static fromPathname(pathname: string): AppMode {
-    const normalized = pathname.trim().toLowerCase().replace(/\/+$/, '');
-    const lastSegment = normalized.split('/').pop() ?? '';
+    const segments = pathname
+      .trim()
+      .toLowerCase()
+      .split('/')
+      .filter((segment) => segment.length > 0);
 
-    if (lastSegment === 'studio' || lastSegment === 'studio.html') {
+    const firstSegment = segments[0] ?? '';
+    const lastSegment = segments[segments.length - 1] ?? '';
+
+    if (
+      firstSegment === 'studio' ||
+      firstSegment === 'studio.html' ||
+      lastSegment === 'studio' ||
+      lastSegment === 'studio.html'
+    ) {
       return AppMode.STUDIO;
     }
 
