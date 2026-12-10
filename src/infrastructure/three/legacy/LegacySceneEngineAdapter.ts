@@ -1,4 +1,5 @@
 import type { AppSessionConfigDTO } from '@application/dtos/AppSessionConfigDTO';
+import type { IStudioObjectsPort } from '@application/dtos/StudioObjectsDTO';
 import type { IStudioScenePort } from '@application/ports/ISceneRuntimePort';
 import type { EnvironmentConfig, PanoramaConfig } from '@domain/entities/Environment';
 import type { SpawnCameraOrientation } from '@domain/value-objects/SpawnPoint';
@@ -39,5 +40,9 @@ export class LegacySceneEngineAdapter implements IStudioScenePort {
 
   setInteractionMode(mode: StudioInteractionMode): void {
     this.handle?.setInteractionMode(mode);
+  }
+
+  getObjectsPort(): IStudioObjectsPort | null {
+    return this.handle?.getObjectsPort() ?? null;
   }
 }

@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CubemapTextureCache } from '../panorama/CubemapTextureCache';
 import { FloorVertexEditor } from '../floor/FloorVertexEditor';
 import { ReflectionVertexEditor } from '../mirror/ReflectionVertexEditor';
+import { SceneObjectRuntimeManager } from '../occluder/SceneObjectRuntimeManager';
 import {
 	buildReflectionShapeGeometry,
 	computeReflectionPlaneProjection,
@@ -308,7 +309,8 @@ export function startLegacyScene( options = {} ) {
 			const MIRROR_MARKER_RADIUS = SPHERE_RADIUS * 0.985;
 
 			// Estado dos blocos 3D de oclusão (objetos à frente do avatar)
-			let occluderCreateType = 'floor'; // 'floor'
+			let sceneObjectManager = null;
+			let occluderCreateType = 'floor'; // kept for legacy references
 			let pendingOccluderPoints = [];
 			let occluderBlocks = [];
 			let selectedOccluderIndex = - 1;
@@ -724,45 +726,9 @@ export function startLegacyScene( options = {} ) {
 						} ) ),
 					} ) );
 
-				const serializedOccluders = occluderBlocks.map( ( block, index ) => {
-
-					const id = `occluder-${ index + 1 }`;
-					if ( block.type === 'silhouette' ) {
-
-						return {
-							id,
-							name: block.name || `Bloco ${ index + 1 }`,
-							type: 'silhouette',
-							distance: block.distance,
-							thickness: block.thickness,
-							yawDeg: block.yawDeg,
-							pitchDeg: block.pitchDeg,
-							dirs: ( block.dirs || [] ).map( ( d ) => ( {
-								x: roundCoord( d.x, 6 ),
-								y: roundCoord( d.y, 6 ),
-								z: roundCoord( d.z, 6 ),
-							} ) ),
-						};
-
-					}
-
-					return {
-						id,
-						name: block.name || `Bloco ${ index + 1 }`,
-						type: 'floor',
-						height: block.height,
-						widthScale: block.widthScale,
-						baseOffset: block.baseOffset,
-						offsetRadial: block.offsetRadial,
-						offsetLateral: block.offsetLateral,
-						points: ( block.points || [] ).map( ( p ) => ( {
-							x: roundCoord( p.x, 3 ),
-							y: roundCoord( p.y, 3 ),
-							z: roundCoord( p.z, 3 ),
-						} ) ),
-					};
-
-				} );
+				const serializedOccluders = sceneObjectManager
+					? sceneObjectManager.serializeConfigs()
+					: [];
 
 				const baseSpawnPoints = base && Array.isArray( base.spawnPoints ) && base.spawnPoints.length > 0
 					? base.spawnPoints
@@ -1597,25 +1563,12 @@ export function startLegacyScene( options = {} ) {
 
 				}
 
-				const enabled = ui && ui.toggleOccluderEnabled ? ui.toggleOccluderEnabled.checked : true;
-				if ( ! enabled || occluderBlocks.length === 0 ) return obstacles;
+				if ( sceneObjectManager ) {
 
-				for ( const block of occluderBlocks ) {
+					const objObstacles = sceneObjectManager.getObstaclesForPathfinding( avatarMinY, avatarMaxY );
+					for ( const obs of objObstacles ) {
 
-					if ( ! block || ! block.mesh || ! block.mesh.geometry ) continue;
-
-					if ( block.type === 'floor' && Array.isArray( block.points ) && block.points.length >= 3 ) {
-
-						const blockMinY = floorY + ( block.baseOffset || 0 );
-						const blockMaxY = blockMinY + Math.max( 1, block.height || 120 );
-						if ( blockMaxY < avatarMinY || blockMinY > avatarMaxY ) continue;
-
-						obstacles.push( getCachedFloorBlockObstacle( block ) );
-
-					} else if ( block.type === 'silhouette' ) {
-
-						const silhouetteObstacle = getCachedSilhouetteObstacle( block, avatarMinY, avatarMaxY );
-						if ( silhouetteObstacle ) obstacles.push( silhouetteObstacle );
+						obstacles.push( obs );
 
 					}
 
@@ -2182,51 +2135,16 @@ export function startLegacyScene( options = {} ) {
 					ui.modeMirrorBtn.classList.toggle( 'is-active', interactionMode === 'mirror' );
 
 				}
+				if ( sceneObjectManager ) {
+
+					const objectEditorActive = Boolean( visualization.showStudioMenu && interactionMode === 'occluder' );
+					sceneObjectManager.setActive( objectEditorActive );
+
+				}
+
 				if ( ui.modeOccluderBtn ) {
 
 					ui.modeOccluderBtn.classList.toggle( 'is-active', interactionMode === 'occluder' );
-
-				}
-
-				if ( ui.generateOccluderBtn ) {
-
-					ui.generateOccluderBtn.disabled = pendingOccluderPoints.length < 3;
-
-				}
-
-				if ( ui.removeOccluderBtn ) {
-
-					ui.removeOccluderBtn.disabled = selectedOccluderIndex < 0 || selectedOccluderIndex >= occluderBlocks.length;
-
-				}
-
-				if ( ui.copyOccludersBtn ) {
-
-					ui.copyOccludersBtn.disabled = occluderBlocks.length === 0;
-
-				}
-
-				if ( ui.occluderStatus ) {
-
-					if ( pendingOccluderPoints.length > 0 ) {
-
-						ui.occluderStatus.textContent = `Pontos do bloco pendentes: ${ pendingOccluderPoints.length } (mín. 3) | Blocos ativos: ${ occluderBlocks.length }.`;
-
-					} else if ( occluderBlocks.length > 0 ) {
-
-						const previewOn = ui.toggleOccluderPreview ? ui.toggleOccluderPreview.checked : true;
-						const modeLabel = previewOn ? 'modo calibração (visível)' : 'modo máscara invisível';
-						ui.occluderStatus.textContent = `${ occluderBlocks.length } ${ occluderBlocks.length === 1 ? 'bloco ativo' : 'blocos ativos' } — ${ modeLabel }.`;
-
-					} else if ( occluderCreateType === 'silhouette' ) {
-
-						ui.occluderStatus.textContent = 'Selecione "Blocos 3D", contorne o objeto na foto e gere o recorte.';
-
-					} else {
-
-						ui.occluderStatus.textContent = 'Selecione "Blocos 3D", clique os cantos da base NO CHÃO e gere o bloco.';
-
-					}
 
 				}
 
@@ -2266,6 +2184,44 @@ export function startLegacyScene( options = {} ) {
 
 				pendingOccluderMarkersGroup = new THREE.Group();
 				scene.add( pendingOccluderMarkersGroup );
+
+				sceneObjectManager = new SceneObjectRuntimeManager( {
+					scene,
+					camera,
+					controls,
+					domElement: renderer.domElement,
+					isStudio: Boolean( visualization.showStudioMenu ),
+					initialPreviewEnabled: Boolean( visualization.showOccluderPreview ),
+					markerRadius: MIRROR_MARKER_RADIUS,
+					closeThreshold: FIRST_POINT_CLOSE_THRESHOLD,
+					getFloorY: () => ( floorPolygons.length > 0 && floorPolygons[ 0 ].length > 0
+						? floorPolygons[ 0 ][ 0 ].y
+						: DEFAULT_FLOOR_Y ),
+					getFloorPolygons2D: () => floorPolygons.map( ( poly ) => poly.map( ( p ) => ( { x: p.x, z: p.z } ) ) ),
+					getAvatarState: () => ( avatarRoot && avatarRoot.visible
+						? { pos: { x: avatarRoot.position.x, z: avatarRoot.position.z }, yawRad: avatarRoot.rotation.y }
+						: null ),
+					projectRayToFloor: ( ray ) => projectClickToFloorPlane( ray ),
+					projectRayToDirection: ( ray ) => projectRayToSphereDirection( ray ),
+					estimateSilhouetteDistance: ( dirs ) => estimateOccluderDistance( dirs ),
+					onOrbitControlsEnabledChange: ( enabled ) => {
+
+						if ( controls ) controls.enabled = enabled;
+
+					},
+				} );
+
+				if ( visualization.showStudioMenu ) {
+
+					const minimapCard = document.getElementById( 'studio-minimap-card' );
+					const minimapCanvas = document.getElementById( 'studio-minimap-canvas' );
+					if ( minimapCard && minimapCanvas ) {
+
+						sceneObjectManager.attachMinimap( minimapCard, minimapCanvas );
+
+					}
+
+				}
 
 			}
 
@@ -2738,42 +2694,13 @@ export function startLegacyScene( options = {} ) {
 
 			function loadOccluderBlocksFromData( items ) {
 
-				let added = 0;
+				if ( sceneObjectManager ) {
 
-				for ( const item of items ) {
-
-					if ( item && item.type === 'silhouette' && Array.isArray( item.dirs ) && item.dirs.length >= 3 ) {
-
-						addOccluderBlock( {
-							type: 'silhouette',
-							dirs: item.dirs.map( ( d ) => new THREE.Vector3( d.x, d.y, d.z ).normalize() ),
-							distance: typeof item.distance === 'number' ? item.distance : 180,
-							thickness: typeof item.thickness === 'number' ? item.thickness : 0,
-							yawDeg: typeof item.yawDeg === 'number' ? item.yawDeg : 0,
-							pitchDeg: typeof item.pitchDeg === 'number' ? item.pitchDeg : 0,
-							name: item.name || null,
-						} );
-						added += 1;
-
-					} else if ( item && Array.isArray( item.points ) && item.points.length >= 3 ) {
-
-						addOccluderBlock( {
-							type: 'floor',
-							points: item.points.map( ( p ) => new THREE.Vector3( p.x, p.y, p.z ) ),
-							height: typeof item.height === 'number' ? item.height : 120,
-							widthScale: typeof item.widthScale === 'number' ? item.widthScale : 1,
-							baseOffset: typeof item.baseOffset === 'number' ? item.baseOffset : 0,
-							offsetRadial: typeof item.offsetRadial === 'number' ? item.offsetRadial : 0,
-							offsetLateral: typeof item.offsetLateral === 'number' ? item.offsetLateral : 0,
-							name: item.name || null,
-						} );
-						added += 1;
-
-					}
+					return sceneObjectManager.loadFromConfigs( items );
 
 				}
 
-				return added;
+				return 0;
 
 			}
 
@@ -2979,24 +2906,16 @@ export function startLegacyScene( options = {} ) {
 
 			function clearAllOccluders() {
 
-				pendingOccluderPoints = [];
-				clearPendingOccluderVisuals();
+				if ( sceneObjectManager ) {
 
-				while ( occluderBlocks.length > 0 ) {
-
-					const block = occluderBlocks.pop();
-					occluderGroup.remove( block.mesh );
-					occluderGroup.remove( block.wireframe );
-					block.mesh.geometry.dispose();
-					block.mesh.material.dispose();
-					block.wireframe.geometry.dispose();
-					block.wireframe.material.dispose();
+					sceneObjectManager.clearAllObjects();
 
 				}
 
+				pendingOccluderPoints = [];
+				clearPendingOccluderVisuals();
 				selectedOccluderIndex = - 1;
 				occluderCounter = 0;
-				syncOccluderSelect();
 				updateUiStatus();
 
 			}
@@ -3580,47 +3499,9 @@ export function startLegacyScene( options = {} ) {
 
 				} else if ( interactionMode === 'occluder' ) {
 
-					if ( occluderCreateType === 'silhouette' ) {
+					if ( sceneObjectManager ) {
 
-						const hits = raycaster.intersectObject( sphereMesh, false );
-						if ( hits.length === 0 ) return;
-
-						const dir = hits[ 0 ].point.clone().normalize();
-
-						if ( pendingOccluderPoints.length >= 3 ) {
-
-							const firstPt = pendingOccluderPoints[ 0 ].clone().multiplyScalar( MIRROR_MARKER_RADIUS );
-							const curPt = dir.clone().multiplyScalar( MIRROR_MARKER_RADIUS );
-							if ( curPt.distanceTo( firstPt ) <= FIRST_POINT_CLOSE_THRESHOLD ) {
-
-								generateOccluderFromPending();
-								return;
-
-							}
-
-						}
-
-						pendingOccluderPoints.push( dir );
-						addPendingOccluderMarker( dir );
-						updatePendingOccluderOutline();
-						updateUiStatus();
-
-					} else {
-
-						const hitPoint = projectClickToFloorPlane( raycaster.ray );
-						if ( ! hitPoint ) return;
-
-						if ( pendingOccluderPoints.length >= 3 && hitPoint.distanceTo( pendingOccluderPoints[ 0 ] ) <= FIRST_POINT_CLOSE_THRESHOLD ) {
-
-							generateOccluderFromPending();
-							return;
-
-						}
-
-						pendingOccluderPoints.push( hitPoint );
-						addPendingOccluderMarker( hitPoint );
-						updatePendingOccluderOutline();
-						updateUiStatus();
+						sceneObjectManager.handleCanvasClick( coord );
 
 					}
 
@@ -3981,281 +3862,7 @@ export function startLegacyScene( options = {} ) {
 
 				}
 
-				if ( ui.occluderTypeSelect ) {
-
-					ui.occluderTypeSelect.addEventListener( 'change', ( e ) => {
-
-						occluderCreateType = e.target.value === 'silhouette' ? 'silhouette' : 'floor';
-						pendingOccluderPoints = [];
-						clearPendingOccluderVisuals();
-						syncOccluderSelect();
-						updateUiStatus();
-
-					} );
-
-				}
-
-				if ( ui.occluderSelect ) {
-
-					ui.occluderSelect.addEventListener( 'change', ( e ) => {
-
-						const idx = parseInt( e.target.value, 10 );
-						selectedOccluderIndex = Number.isNaN( idx ) ? - 1 : idx;
-						syncOccluderSelect();
-						updateUiStatus();
-
-					} );
-
-				}
-
-				if ( ui.occluderDistanceSlider ) {
-
-					ui.occluderDistanceSlider.addEventListener( 'input', ( e ) => {
-
-						const block = occluderBlocks[ selectedOccluderIndex ];
-						if ( ! block || block.type !== 'silhouette' ) return;
-						block.distance = parseFloat( e.target.value );
-						ui.occluderDistanceValue.textContent = String( block.distance );
-						rebuildOccluderBlock( selectedOccluderIndex );
-
-					} );
-
-				}
-
-				if ( ui.occluderYawSlider ) {
-
-					ui.occluderYawSlider.addEventListener( 'input', ( e ) => {
-
-						const block = occluderBlocks[ selectedOccluderIndex ];
-						if ( ! block || block.type !== 'silhouette' ) return;
-						block.yawDeg = parseFloat( e.target.value );
-						ui.occluderYawValue.textContent = `${ block.yawDeg }°`;
-						rebuildOccluderBlock( selectedOccluderIndex );
-
-					} );
-
-				}
-
-				if ( ui.occluderThicknessSlider ) {
-
-					ui.occluderThicknessSlider.addEventListener( 'input', ( e ) => {
-
-						const block = occluderBlocks[ selectedOccluderIndex ];
-						if ( ! block || block.type !== 'silhouette' ) return;
-						block.thickness = parseFloat( e.target.value );
-						ui.occluderThicknessValue.textContent = String( block.thickness );
-						rebuildOccluderBlock( selectedOccluderIndex );
-
-					} );
-
-				}
-
-				if ( ui.occluderPitchSlider ) {
-
-					ui.occluderPitchSlider.addEventListener( 'input', ( e ) => {
-
-						const block = occluderBlocks[ selectedOccluderIndex ];
-						if ( ! block || block.type !== 'silhouette' ) return;
-						block.pitchDeg = parseFloat( e.target.value );
-						ui.occluderPitchValue.textContent = `${ block.pitchDeg }°`;
-						rebuildOccluderBlock( selectedOccluderIndex );
-
-					} );
-
-				}
-
-				if ( ui.occluderOffsetSlider ) {
-
-					ui.occluderOffsetSlider.addEventListener( 'input', ( e ) => {
-
-						const block = occluderBlocks[ selectedOccluderIndex ];
-						if ( ! block || block.type !== 'floor' ) return;
-						block.offsetRadial = parseFloat( e.target.value );
-						ui.occluderOffsetValue.textContent = String( block.offsetRadial );
-						rebuildOccluderBlock( selectedOccluderIndex );
-
-					} );
-
-				}
-
-				if ( ui.occluderLateralSlider ) {
-
-					ui.occluderLateralSlider.addEventListener( 'input', ( e ) => {
-
-						const block = occluderBlocks[ selectedOccluderIndex ];
-						if ( ! block || block.type !== 'floor' ) return;
-						block.offsetLateral = parseFloat( e.target.value );
-						ui.occluderLateralValue.textContent = String( block.offsetLateral );
-						rebuildOccluderBlock( selectedOccluderIndex );
-
-					} );
-
-				}
-
-				function nudgeSelectedOccluder( prop, delta, slider, valueEl ) {
-
-					const block = occluderBlocks[ selectedOccluderIndex ];
-					if ( ! block || block.type !== 'floor' ) return;
-
-					const min = slider ? parseFloat( slider.min ) : - 150;
-					const max = slider ? parseFloat( slider.max ) : 150;
-					const next = Math.max( min, Math.min( max, ( block[ prop ] || 0 ) + delta ) );
-					block[ prop ] = next;
-
-					if ( slider ) slider.value = String( next );
-					if ( valueEl ) valueEl.textContent = String( next );
-					rebuildOccluderBlock( selectedOccluderIndex );
-
-				}
-
-				if ( ui.occluderMoveUpBtn ) {
-
-					ui.occluderMoveUpBtn.addEventListener( 'click', () => {
-
-						nudgeSelectedOccluder( 'baseOffset', 5, ui.occluderBaseSlider, ui.occluderBaseValue );
-
-					} );
-
-				}
-
-				if ( ui.occluderMoveDownBtn ) {
-
-					ui.occluderMoveDownBtn.addEventListener( 'click', () => {
-
-						nudgeSelectedOccluder( 'baseOffset', - 5, ui.occluderBaseSlider, ui.occluderBaseValue );
-
-					} );
-
-				}
-
-				if ( ui.occluderMoveFwdBtn ) {
-
-					ui.occluderMoveFwdBtn.addEventListener( 'click', () => {
-
-						nudgeSelectedOccluder( 'offsetRadial', 5, ui.occluderOffsetSlider, ui.occluderOffsetValue );
-
-					} );
-
-				}
-
-				if ( ui.occluderMoveBackBtn ) {
-
-					ui.occluderMoveBackBtn.addEventListener( 'click', () => {
-
-						nudgeSelectedOccluder( 'offsetRadial', - 5, ui.occluderOffsetSlider, ui.occluderOffsetValue );
-
-					} );
-
-				}
-
-				if ( ui.occluderMoveLeftBtn ) {
-
-					ui.occluderMoveLeftBtn.addEventListener( 'click', () => {
-
-						nudgeSelectedOccluder( 'offsetLateral', - 5, ui.occluderLateralSlider, ui.occluderLateralValue );
-
-					} );
-
-				}
-
-				if ( ui.occluderMoveRightBtn ) {
-
-					ui.occluderMoveRightBtn.addEventListener( 'click', () => {
-
-						nudgeSelectedOccluder( 'offsetLateral', 5, ui.occluderLateralSlider, ui.occluderLateralValue );
-
-					} );
-
-				}
-
-				if ( ui.occluderMoveResetBtn ) {
-
-					ui.occluderMoveResetBtn.addEventListener( 'click', () => {
-
-						const block = occluderBlocks[ selectedOccluderIndex ];
-						if ( ! block || block.type !== 'floor' ) return;
-
-						block.baseOffset = 0;
-						block.offsetRadial = 0;
-						block.offsetLateral = 0;
-
-						if ( ui.occluderBaseSlider ) ui.occluderBaseSlider.value = '0';
-						if ( ui.occluderBaseValue ) ui.occluderBaseValue.textContent = '0';
-						if ( ui.occluderOffsetSlider ) ui.occluderOffsetSlider.value = '0';
-						if ( ui.occluderOffsetValue ) ui.occluderOffsetValue.textContent = '0';
-						if ( ui.occluderLateralSlider ) ui.occluderLateralSlider.value = '0';
-						if ( ui.occluderLateralValue ) ui.occluderLateralValue.textContent = '0';
-
-						rebuildOccluderBlock( selectedOccluderIndex );
-
-					} );
-
-				}
-
-				if ( ui.occluderHeightSlider ) {
-
-					ui.occluderHeightSlider.addEventListener( 'input', ( e ) => {
-
-						const block = occluderBlocks[ selectedOccluderIndex ];
-						if ( ! block ) return;
-						block.height = parseFloat( e.target.value );
-						ui.occluderHeightValue.textContent = String( block.height );
-						rebuildOccluderBlock( selectedOccluderIndex );
-
-					} );
-
-				}
-
-				if ( ui.occluderWidthSlider ) {
-
-					ui.occluderWidthSlider.addEventListener( 'input', ( e ) => {
-
-						const block = occluderBlocks[ selectedOccluderIndex ];
-						if ( ! block || block.type !== 'floor' ) return;
-						const widthPct = parseFloat( e.target.value );
-						block.widthScale = widthPct / 100;
-						ui.occluderWidthValue.textContent = `${ widthPct }%`;
-						rebuildOccluderBlock( selectedOccluderIndex );
-
-					} );
-
-				}
-
-				if ( ui.occluderBaseSlider ) {
-
-					ui.occluderBaseSlider.addEventListener( 'input', ( e ) => {
-
-						const block = occluderBlocks[ selectedOccluderIndex ];
-						if ( ! block ) return;
-						block.baseOffset = parseFloat( e.target.value );
-						ui.occluderBaseValue.textContent = String( block.baseOffset );
-						rebuildOccluderBlock( selectedOccluderIndex );
-
-					} );
-
-				}
-
-				if ( ui.toggleOccluderPreview ) {
-
-					ui.toggleOccluderPreview.addEventListener( 'change', () => {
-
-						refreshAllOccluderMaterials();
-						updateUiStatus();
-
-					} );
-
-				}
-
-				if ( ui.toggleOccluderEnabled ) {
-
-					ui.toggleOccluderEnabled.addEventListener( 'change', () => {
-
-						refreshAllOccluderMaterials();
-						updateUiStatus();
-
-					} );
-
-				}
+				// Legacy occluder UI listeners superseded by StudioObjectsPanelView + SceneObjectRuntimeManager
 
 				if ( ui.undoMirrorBtn ) {
 
@@ -4913,6 +4520,13 @@ export function startLegacyScene( options = {} ) {
 
 					}
 
+					if ( sceneObjectManager && sceneObjectManager.handlePointerDown( event ) ) {
+
+						event.stopImmediatePropagation();
+						return;
+
+					}
+
 					const coord = getNormalizedCoords( event );
 					pointerDownCoord.set( coord.x, coord.y );
 
@@ -4930,6 +4544,13 @@ export function startLegacyScene( options = {} ) {
 					if ( reflectionVertexEditor && reflectionVertexEditor.handlePointerMove( event ) ) {
 
 						event.stopImmediatePropagation();
+						return;
+
+					}
+
+					if ( sceneObjectManager && sceneObjectManager.handlePointerMove( event ) ) {
+
+						event.stopImmediatePropagation();
 
 					}
 
@@ -4945,6 +4566,13 @@ export function startLegacyScene( options = {} ) {
 					}
 
 					if ( reflectionVertexEditor && reflectionVertexEditor.handlePointerUp( event ) ) {
+
+						event.stopImmediatePropagation();
+						return;
+
+					}
+
+					if ( sceneObjectManager && sceneObjectManager.handlePointerUp( event ) ) {
 
 						event.stopImmediatePropagation();
 						return;
@@ -4972,6 +4600,12 @@ export function startLegacyScene( options = {} ) {
 
 					}
 
+					if ( sceneObjectManager ) {
+
+						sceneObjectManager.handlePointerCancel();
+
+					}
+
 				} );
 
 				renderer.domElement.addEventListener( 'contextmenu', ( event ) => {
@@ -4982,9 +4616,15 @@ export function startLegacyScene( options = {} ) {
 
 					}
 
-					if ( reflectionVertexEditor ) {
+					if ( reflectionVertexEditor && reflectionVertexEditor.handleContextMenu( event ) ) {
 
-						reflectionVertexEditor.handleContextMenu( event );
+						return;
+
+					}
+
+					if ( sceneObjectManager ) {
+
+						sceneObjectManager.handleContextMenu( event );
 
 					}
 
@@ -4992,6 +4632,7 @@ export function startLegacyScene( options = {} ) {
 
 				renderer.domElement.addEventListener( 'wheel', ( event ) => {
 
+					if ( sceneObjectManager && sceneObjectManager.isFree3DCamera() ) return;
 					event.preventDefault();
 					setCameraFov( camera.fov + event.deltaY * 0.03 );
 
@@ -5016,6 +4657,12 @@ export function startLegacyScene( options = {} ) {
 
 					}
 
+					if ( sceneObjectManager && sceneObjectManager.handleKeyDown( event ) ) {
+
+						return;
+
+					}
+
 					if ( event.code === 'Enter' && interactionMode === 'mark' && pendingPoints.length >= 3 ) {
 
 						event.preventDefault();
@@ -5028,14 +4675,6 @@ export function startLegacyScene( options = {} ) {
 
 						event.preventDefault();
 						generateMirrorFromPending();
-						return;
-
-					}
-
-					if ( event.code === 'Enter' && interactionMode === 'occluder' && pendingOccluderPoints.length >= 3 ) {
-
-						event.preventDefault();
-						generateOccluderFromPending();
 						return;
 
 					}
@@ -5652,6 +5291,7 @@ export function startLegacyScene( options = {} ) {
 			function followAvatarWithCamera( delta ) {
 
 				if ( isCameraJoystickActive() ) return;
+				if ( sceneObjectManager && sceneObjectManager.isFree3DCamera() ) return;
 
 				const effectiveHeight = getAvatarEffectiveHeight();
 				followTargetPos.set(
@@ -5684,6 +5324,7 @@ export function startLegacyScene( options = {} ) {
 				controls.update();
 				if ( floorVertexEditor ) floorVertexEditor.updateHandleScales();
 				if ( reflectionVertexEditor ) reflectionVertexEditor.updateHandleScales();
+				if ( sceneObjectManager ) sceneObjectManager.onFrameUpdate();
 				renderer.render( scene, camera );
 
 			}
@@ -5727,6 +5368,11 @@ export function startLegacyScene( options = {} ) {
 					}
 					interactionMode = mode;
 					updateUiStatus();
+
+				},
+				getObjectsPort() {
+
+					return sceneObjectManager;
 
 				},
 			};
