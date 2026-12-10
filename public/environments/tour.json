@@ -11,6 +11,11 @@
       "id": "entrada",
       "name": "entrada",
       "configPath": "/environments/entrada/environment.json"
+    },
+    {
+      "id": "sala-tv",
+      "name": "Sala Tv",
+      "configPath": "/environments/sala-tv/environment.json"
     }
   ],
   "transitions": []
