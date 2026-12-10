@@ -30,6 +30,7 @@ import { StudioEnvironmentController } from '@presentation/controllers/StudioEnv
 import { StudioWorkspaceController } from '@presentation/controllers/StudioWorkspaceController';
 import { AppShellView } from '@presentation/views/AppShellView';
 import { StudioEnvironmentView } from '@presentation/views/StudioEnvironmentView';
+import { StudioObjectsPanelView } from '@presentation/views/StudioObjectsPanelView';
 import { StudioWorkspaceView } from '@presentation/views/StudioWorkspaceView';
 
 export async function bootstrapApp(explicitMode?: AppModeType): Promise<void> {
@@ -78,6 +79,12 @@ export async function bootstrapApp(explicitMode?: AppModeType): Promise<void> {
       initialSection: 'floor',
     });
     workspaceController.init();
+
+    const objectsPort = sceneRuntime.getObjectsPort();
+    if (objectsPort) {
+      const objectsPanelView = new StudioObjectsPanelView(document);
+      objectsPanelView.bind(objectsPort);
+    }
   }
 
   if (sessionConfig.isStudio && environmentResult.ok) {

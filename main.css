@@ -721,6 +721,217 @@ body[data-app-mode="viewer"] #control-panel {
 }
 
 /* ==========================================================================
+   Studio 3D Object Builder Panel & 2D Top-Down Minimap
+   ========================================================================== */
+.obj-tool-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 5px;
+	margin-bottom: 6px;
+}
+
+.obj-tool-grid-sil {
+	margin-bottom: 0;
+}
+
+.obj-tool-btn {
+	padding: 6px 4px !important;
+	font-size: 11px !important;
+	text-align: center;
+}
+
+.obj-tool-sil {
+	border-color: rgba(251, 146, 60, 0.4) !important;
+	background: rgba(251, 146, 60, 0.12) !important;
+	color: #ffedd5 !important;
+}
+
+.obj-tool-sil.is-active {
+	border-color: rgba(251, 146, 60, 0.95) !important;
+	background: rgba(234, 88, 12, 0.42) !important;
+	color: #ffffff !important;
+}
+
+.obj-gizmo-bar {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 5px;
+	margin-bottom: 6px;
+}
+
+.obj-pending-bar {
+	margin-top: 8px;
+}
+
+.obj-name-row {
+	display: flex;
+	gap: 5px;
+	align-items: center;
+}
+
+.obj-name-row .studio-input {
+	flex: 1;
+	min-width: 0;
+}
+
+.obj-chip-btn {
+	flex: 0 0 auto !important;
+	padding: 5px 8px !important;
+	font-size: 11px !important;
+}
+
+.obj-behavior-row {
+	display: flex;
+	gap: 8px;
+	margin: 8px 0;
+}
+
+.obj-check-pill {
+	flex: 1;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 8px;
+	border-radius: 6px;
+	border: 1px solid rgba(148, 163, 184, 0.25);
+	background: rgba(15, 23, 42, 0.55);
+	cursor: pointer;
+	font-size: 11px;
+	color: #e2e8f0;
+}
+
+.obj-subsection {
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.obj-vec-group {
+	margin-bottom: 8px;
+}
+
+.obj-vec-label {
+	display: block;
+	font-size: 11px;
+	color: #94a3b8;
+	margin-bottom: 3px;
+}
+
+.obj-vec-inputs {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 5px;
+}
+
+.obj-num {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 5px 6px !important;
+	font-size: 11.5px !important;
+	text-align: center;
+}
+
+.obj-full-btn {
+	width: 100%;
+	margin-bottom: 8px;
+	padding: 7px 8px !important;
+}
+
+.obj-holes-box {
+	margin-top: 8px;
+	padding: 8px;
+	border-radius: 7px;
+	background: rgba(244, 114, 182, 0.08);
+	border: 1px solid rgba(244, 114, 182, 0.28);
+}
+
+.obj-holes-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+	color: #fbcfe8;
+	margin-bottom: 6px;
+}
+
+.obj-holes-header small {
+	color: #f9a8d4;
+	font-size: 10px;
+}
+
+.studio-minimap-card {
+	position: fixed;
+	left: 14px;
+	bottom: 14px;
+	z-index: 6;
+	width: 224px;
+	border-radius: 10px;
+	overflow: hidden;
+	background: rgba(10, 14, 22, 0.92);
+	border: 1px solid rgba(125, 211, 252, 0.35);
+	box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+}
+
+.studio-minimap-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 5px 8px;
+	font-size: 11px;
+	font-weight: 600;
+	color: #e2e8f0;
+	background: rgba(30, 41, 59, 0.72);
+	border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.studio-minimap-close {
+	border: none;
+	background: transparent;
+	color: #94a3b8;
+	font-size: 16px;
+	line-height: 1;
+	cursor: pointer;
+	padding: 0 3px;
+}
+
+.studio-minimap-close:hover {
+	color: #ffffff;
+}
+
+#studio-minimap-canvas {
+	display: block;
+	width: 224px;
+	height: 224px;
+	cursor: crosshair;
+}
+
+.studio-minimap-legend {
+	display: flex;
+	justify-content: space-around;
+	padding: 4px 6px;
+	font-size: 10px;
+	color: #cbd5e1;
+	background: rgba(15, 23, 42, 0.8);
+	border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.studio-minimap-legend span {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.studio-minimap-legend i {
+	display: inline-block;
+	width: 7px;
+	height: 7px;
+	border-radius: 999px;
+}
+
+/* ==========================================================================
    Responsividade
    ========================================================================== */
 @media (max-width: 640px) {

@@ -138,151 +138,288 @@
 						</div>
 					</section>
 
-					<!-- SEÇÃO: OBJETOS 3D (OCLUSÃO) -->
+					<!-- SEÇÃO: OBJETOS 3D (OCLUSÃO & COLISÃO) -->
 					<section class="studio-section-panel" data-studio-section-panel="objects" hidden>
-						<p id="occluder-status" class="panel-status panel-status-soft">Clique os cantos da base NO CHÃO e gere o bloco.</p>
+						<p id="occluder-status" class="panel-status panel-status-soft">Escolha uma ferramenta abaixo para criar objetos 3D ou recortar silhuetas da foto.</p>
 
 						<div class="panel-group">
 							<h3 class="section-title">Criar Objeto 3D</h3>
-							<div class="control-row">
-								<label for="occluder-type-select">
-									<span>Modo de marcação</span>
-								</label>
-								<select id="occluder-type-select" class="studio-select">
-									<option value="floor" selected>Bloco no Chão (Extrusão)</option>
-									<option value="silhouette">Silhueta 2D / 3D (Forma Livre)</option>
-								</select>
+							<div class="obj-tool-grid" role="group" aria-label="Formas 3D">
+								<button class="panel-btn obj-tool-btn" type="button" data-obj-create-tool="box" title="1 clique no chão: caixa, pilastra quadrada, mesa, altar">Caixa</button>
+								<button class="panel-btn obj-tool-btn" type="button" data-obj-create-tool="cylinder" title="1 clique no chão: pilastra redonda, coluna, vaso">Cilindro</button>
+								<button class="panel-btn obj-tool-btn" type="button" data-obj-create-tool="sphere" title="1 clique no chão: bola, luminária, arbusto">Esfera</button>
+								<button class="panel-btn obj-tool-btn" type="button" data-obj-create-tool="wedge" title="1 clique no chão: rampa, escada, plano inclinado">Rampa</button>
+								<button class="panel-btn obj-tool-btn" type="button" data-obj-create-tool="wall" title="Clique A→B→C no chão: parapeito, muro, parede em profundidade">Parede A→B</button>
+								<button class="panel-btn obj-tool-btn" type="button" data-obj-create-tool="prism" title="3+ cliques no chão: bloco com base poligonal livre">Polígono</button>
 							</div>
 
-							<div class="button-row">
-								<button id="undo-occluder-btn" class="panel-btn" type="button">Desfazer Ponto</button>
-								<button id="generate-occluder-btn" class="panel-btn panel-btn-primary" type="button" disabled>Gerar Bloco</button>
+							<div class="obj-tool-grid obj-tool-grid-sil" role="group" aria-label="Recortes da Foto">
+								<button class="panel-btn obj-tool-btn obj-tool-sil" type="button" data-obj-create-tool="silhouette-2pt" title="Clique A (frente) e B (fundo) no chão e depois contorne na foto">Silhueta A→B</button>
+								<button class="panel-btn obj-tool-btn obj-tool-sil" type="button" data-obj-create-tool="silhouette-1pt" title="Clique a base no chão e depois contorne na foto">Silhueta 1-Pt</button>
+								<button class="panel-btn obj-tool-btn obj-tool-sil" type="button" data-obj-create-tool="silhouette-free" title="Contorne livremente na foto (objetos aéreos ou distantes)">Silhueta Livre</button>
 							</div>
 
-							<div class="button-row">
-								<button id="remove-occluder-btn" class="panel-btn panel-btn-warn" type="button" disabled>Remover Bloco</button>
-								<button id="clear-occluders-btn" class="panel-btn panel-btn-warn" type="button">Limpar Blocos</button>
+							<div id="obj-pending-actions" class="button-row obj-pending-bar" hidden>
+								<button id="obj-undo-point-btn" class="panel-btn" type="button" disabled>Desfazer Pt</button>
+								<button id="obj-commit-draw-btn" class="panel-btn panel-btn-primary" type="button" disabled>Gerar (Enter)</button>
+								<button id="obj-cancel-draw-btn" class="panel-btn panel-btn-warn" type="button">Cancelar</button>
 							</div>
 						</div>
 
 						<div class="panel-group">
-							<h3 class="section-title">Ajuste Fino</h3>
+							<h3 class="section-title">Gizmo 3D &amp; Visão Espacial</h3>
+							<div class="obj-gizmo-bar" role="group" aria-label="Ferramentas de edição 3D">
+								<button class="panel-btn" type="button" data-obj-edit-tool="translate" title="Mover (Tecla W)">Mover (W)</button>
+								<button class="panel-btn" type="button" data-obj-edit-tool="rotate" title="Girar (Tecla E)">Girar (E)</button>
+								<button class="panel-btn" type="button" data-obj-edit-tool="scale" title="Escalar (Tecla S)">Escalar (S)</button>
+								<button class="panel-btn" type="button" data-obj-edit-tool="handles" title="Puxar faces, âncoras A/B e vértices (Tecla F)">Faces/Pts (F)</button>
+							</div>
+
+							<div class="button-row">
+								<button id="obj-gizmo-space-btn" class="panel-btn" type="button" title="Alternar eixos Local / Mundo (Tecla Q)">Eixo: Local</button>
+								<button id="obj-snap-floor-btn" class="panel-btn" type="button" title="Apoiar base do objeto no chão" disabled>Apoiar Chão</button>
+								<button id="obj-duplicate-btn" class="panel-btn" type="button" title="Duplicar objeto selecionado (Cmd/Ctrl+D)" disabled>Duplicar</button>
+							</div>
+
+							<div class="button-row">
+								<button id="obj-camera-mode-btn" class="panel-btn" type="button" title="Sair da câmera 360° para inspecionar profundidade 3D (Tecla V)">Órbita 3D (V)</button>
+								<button id="obj-camera-topdown-btn" class="panel-btn" type="button" title="Vista de cima (Planta 3D)">Topo 3D</button>
+								<button id="obj-minimap-toggle-btn" class="panel-btn" type="button" title="Abrir/fechar Planta Baixa 2D interativa">Planta 2D</button>
+							</div>
+
+							<div class="button-row">
+								<button id="obj-undo-btn" class="panel-btn" type="button" title="Desfazer (Cmd/Ctrl+Z)" disabled>↶ Desfazer</button>
+								<button id="obj-redo-btn" class="panel-btn" type="button" title="Refazer (Cmd/Ctrl+Shift+Z)" disabled>↷ Refazer</button>
+							</div>
+						</div>
+
+						<div class="panel-group">
+							<h3 class="section-title">Objeto Selecionado</h3>
 							<div class="control-row">
 								<label for="occluder-select">
-									<span>Bloco selecionado</span>
+									<span>Lista de objetos</span>
 								</label>
-								<select id="occluder-select" class="studio-select">
-									<option value="">Nenhum bloco criado</option>
+								<select id="occluder-select" class="studio-select" disabled>
+									<option value="-1">Nenhum objeto criado</option>
 								</select>
 							</div>
 
-							<div id="occluder-silhouette-controls" style="display:none;">
-								<div class="control-row">
-									<label for="occluder-distance-slider">
-										<span>Distância (Profundidade)</span>
-										<strong id="occluder-distance-value">180</strong>
-									</label>
-									<input id="occluder-distance-slider" type="range" min="20" max="800" step="5" value="180" disabled>
-								</div>
-
-								<div class="control-row">
-									<label for="occluder-thickness-slider">
-										<span>Espessura 3D (0 = plano)</span>
-										<strong id="occluder-thickness-value">0</strong>
-									</label>
-									<input id="occluder-thickness-slider" type="range" min="0" max="200" step="2" value="0" disabled>
-								</div>
-
-								<div class="control-row">
-									<label for="occluder-yaw-slider">
-										<span>Ângulo horizontal (Yaw °)</span>
-										<strong id="occluder-yaw-value">0°</strong>
-									</label>
-									<input id="occluder-yaw-slider" type="range" min="-70" max="70" step="1" value="0" disabled>
-								</div>
-
-								<div class="control-row">
-									<label for="occluder-pitch-slider">
-										<span>Inclinação (Pitch °)</span>
-										<strong id="occluder-pitch-value">0°</strong>
-									</label>
-									<input id="occluder-pitch-slider" type="range" min="-70" max="70" step="1" value="0" disabled>
-								</div>
+							<div class="button-row">
+								<button id="obj-remove-btn" class="panel-btn panel-btn-warn" type="button" disabled>Remover</button>
+								<button id="obj-clear-all-btn" class="panel-btn panel-btn-warn" type="button" disabled>Limpar Todos</button>
 							</div>
 
-							<div id="occluder-floor-controls">
-								<div class="control-row">
-									<label for="occluder-height-slider">
-										<span>Altura do bloco</span>
-										<strong id="occluder-height-value">120</strong>
+							<div id="obj-selected-inspector" hidden>
+								<div class="control-row obj-name-row">
+									<input id="obj-name-input" class="studio-input" type="text" placeholder="Nome do objeto">
+									<button id="obj-toggle-visible-btn" class="panel-btn obj-chip-btn" type="button">Visível</button>
+									<button id="obj-toggle-lock-btn" class="panel-btn obj-chip-btn" type="button">Livre</button>
+								</div>
+
+								<div class="obj-behavior-row">
+									<label class="obj-check-pill" for="obj-occlude-check">
+										<input id="obj-occlude-check" type="checkbox" checked>
+										<span>Ocultar Avatar</span>
 									</label>
-									<input id="occluder-height-slider" type="range" min="10" max="400" step="5" value="120" disabled>
+									<label class="obj-check-pill" for="obj-collide-check">
+										<input id="obj-collide-check" type="checkbox" checked>
+										<span>Colisão</span>
+									</label>
 								</div>
 
 								<div class="control-row">
-									<label for="occluder-width-slider">
-										<span>Largura do bloco</span>
-										<strong id="occluder-width-value">100%</strong>
+									<label for="obj-clearance-slider">
+										<span>Folga de colisão</span>
+										<strong id="obj-clearance-value">100%</strong>
 									</label>
-									<input id="occluder-width-slider" type="range" min="20" max="300" step="5" value="100" disabled>
+									<input id="obj-clearance-slider" type="range" min="0.2" max="2.5" step="0.1" value="1">
 								</div>
 
-								<div class="control-row">
-									<label for="occluder-base-slider">
-										<span>Elevação (Cima/Baixo)</span>
-										<strong id="occluder-base-value">0</strong>
-									</label>
-									<input id="occluder-base-slider" type="range" min="-150" max="250" step="5" value="0" disabled>
+								<!-- Profundidade radial rápida (funciona para todos os tipos) -->
+								<div class="button-row">
+									<button id="obj-radial-near-btn" class="panel-btn" type="button" title="Trazer mais perto da câmera">◀ Mais Perto</button>
+									<button id="obj-radial-far-btn" class="panel-btn" type="button" title="Empurrar mais para o fundo">Mais Fundo ▶</button>
 								</div>
 
-								<div class="control-row">
-									<label for="occluder-offset-slider">
-										<span>Avanço (Frente/Trás)</span>
-										<strong id="occluder-offset-value">0</strong>
-									</label>
-									<input id="occluder-offset-slider" type="range" min="-150" max="150" step="5" value="0" disabled>
-								</div>
-
-								<div class="control-row">
-									<label for="occluder-lateral-slider">
-										<span>Lateral (Esquerda/Direita)</span>
-										<strong id="occluder-lateral-value">0</strong>
-									</label>
-									<input id="occluder-lateral-slider" type="range" min="-150" max="150" step="5" value="0" disabled>
-								</div>
-
-								<div class="occluder-move-pad">
-									<div class="button-row" style="margin-top:0;">
-										<button id="occluder-move-up-btn" class="panel-btn" type="button" disabled>▲ Cima</button>
-										<button id="occluder-move-down-btn" class="panel-btn" type="button" disabled>▼ Baixo</button>
+								<!-- Transformação 3D Universal -->
+								<div id="obj-transform-section" class="obj-subsection">
+									<div class="obj-vec-group">
+										<span class="obj-vec-label">Posição (X / Y / Z)</span>
+										<div class="obj-vec-inputs">
+											<input id="obj-pos-x" class="studio-input obj-num" type="number" step="2" aria-label="Posição X">
+											<input id="obj-pos-y" class="studio-input obj-num" type="number" step="2" aria-label="Posição Y">
+											<input id="obj-pos-z" class="studio-input obj-num" type="number" step="2" aria-label="Posição Z">
+										</div>
 									</div>
-									<div class="occluder-dpad">
-										<span class="occluder-dpad-spacer"></span>
-										<button id="occluder-move-fwd-btn" class="panel-btn" type="button" disabled>▲ Frente</button>
-										<span class="occluder-dpad-spacer"></span>
-										<button id="occluder-move-left-btn" class="panel-btn" type="button" disabled>◀ Esq</button>
-										<button id="occluder-move-reset-btn" class="panel-btn" type="button" title="Zerar posição do bloco" disabled>↺ Centro</button>
-										<button id="occluder-move-right-btn" class="panel-btn" type="button" disabled>Dir ▶</button>
-										<span class="occluder-dpad-spacer"></span>
-										<button id="occluder-move-back-btn" class="panel-btn" type="button" disabled>▼ Trás</button>
-										<span class="occluder-dpad-spacer"></span>
+
+									<div class="obj-vec-group">
+										<span class="obj-vec-label">Rotação ° (Yaw / Pitch / Roll)</span>
+										<div class="obj-vec-inputs">
+											<input id="obj-rot-yaw" class="studio-input obj-num" type="number" step="1" min="-180" max="180" aria-label="Yaw">
+											<input id="obj-rot-pitch" class="studio-input obj-num" type="number" step="1" min="-180" max="180" aria-label="Pitch">
+											<input id="obj-rot-roll" class="studio-input obj-num" type="number" step="1" min="-180" max="180" aria-label="Roll">
+										</div>
+									</div>
+
+									<div class="obj-vec-group">
+										<span class="obj-vec-label">Escala (X / Y / Z)</span>
+										<div class="obj-vec-inputs">
+											<input id="obj-scale-x" class="studio-input obj-num" type="number" step="0.05" min="0.05" max="50" aria-label="Escala X">
+											<input id="obj-scale-y" class="studio-input obj-num" type="number" step="0.05" min="0.05" max="50" aria-label="Escala Y">
+											<input id="obj-scale-z" class="studio-input obj-num" type="number" step="0.05" min="0.05" max="50" aria-label="Escala Z">
+										</div>
+									</div>
+
+									<div class="control-row">
+										<label for="obj-pivot-select">
+											<span>Pivô / Origem</span>
+										</label>
+										<select id="obj-pivot-select" class="studio-select">
+											<option value="bottom">Base (Chão)</option>
+											<option value="center">Centro</option>
+											<option value="front">Face Frontal</option>
+										</select>
+									</div>
+								</div>
+
+								<!-- Geometria: Caixa / Rampa -->
+								<div id="obj-geom-box" class="obj-subsection" hidden>
+									<div class="obj-vec-group">
+										<span class="obj-vec-label">Dimensões (Larg / Alt / Prof)</span>
+										<div class="obj-vec-inputs">
+											<input id="obj-box-w" class="studio-input obj-num" type="number" step="4" min="2" aria-label="Largura">
+											<input id="obj-box-h" class="studio-input obj-num" type="number" step="4" min="2" aria-label="Altura">
+											<input id="obj-box-d" class="studio-input obj-num" type="number" step="4" min="2" aria-label="Profundidade">
+										</div>
+									</div>
+								</div>
+
+								<!-- Geometria: Cilindro / Vaso -->
+								<div id="obj-geom-cylinder" class="obj-subsection" hidden>
+									<div class="obj-vec-group">
+										<span class="obj-vec-label">Raio Topo / Raio Base / Altura</span>
+										<div class="obj-vec-inputs">
+											<input id="obj-cyl-rtop" class="studio-input obj-num" type="number" step="2" min="1" aria-label="Raio topo">
+											<input id="obj-cyl-rbot" class="studio-input obj-num" type="number" step="2" min="1" aria-label="Raio base">
+											<input id="obj-cyl-h" class="studio-input obj-num" type="number" step="4" min="2" aria-label="Altura">
+										</div>
+									</div>
+									<div class="control-row">
+										<label for="obj-cyl-seg"><span>Lados (suavidade)</span></label>
+										<input id="obj-cyl-seg" class="studio-input obj-num" type="number" step="2" min="6" max="48">
+									</div>
+								</div>
+
+								<!-- Geometria: Esfera -->
+								<div id="obj-geom-sphere" class="obj-subsection" hidden>
+									<div class="control-row">
+										<label for="obj-sphere-r"><span>Raio da Esfera</span></label>
+										<input id="obj-sphere-r" class="studio-input obj-num" type="number" step="2" min="2">
+									</div>
+								</div>
+
+								<!-- Geometria: Parede A→B -->
+								<div id="obj-geom-wall" class="obj-subsection" hidden>
+									<div class="obj-vec-group">
+										<span class="obj-vec-label">Altura / Espessura / Elevação</span>
+										<div class="obj-vec-inputs">
+											<input id="obj-wall-h" class="studio-input obj-num" type="number" step="4" min="2" aria-label="Altura">
+											<input id="obj-wall-t" class="studio-input obj-num" type="number" step="2" min="2" aria-label="Espessura">
+											<input id="obj-wall-base" class="studio-input obj-num" type="number" step="2" aria-label="Elevação">
+										</div>
+									</div>
+									<p class="panel-hint">Use "Faces/Pts (F)" para arrastar cantos A/B, puxar pontos verdes ou clicar direito para remover vértices.</p>
+								</div>
+
+								<!-- Geometria: Polígono Extrudado -->
+								<div id="obj-geom-prism" class="obj-subsection" hidden>
+									<div class="obj-vec-group">
+										<span class="obj-vec-label">Altura / Elevação</span>
+										<div class="obj-vec-inputs">
+											<input id="obj-prism-h" class="studio-input obj-num" type="number" step="4" min="2" aria-label="Altura">
+											<input id="obj-prism-base" class="studio-input obj-num" type="number" step="2" aria-label="Elevação">
+										</div>
+									</div>
+								</div>
+
+								<!-- Geometria: Silhueta 2.0 -->
+								<div id="obj-geom-silhouette" class="obj-subsection" hidden>
+									<button id="obj-sil-lock-btn" class="panel-btn obj-full-btn" type="button">🔒 Travado na Foto</button>
+
+									<div class="control-row">
+										<label for="obj-sil-dist">
+											<span>Distância / Profundidade</span>
+											<strong id="obj-sil-dist-val">180</strong>
+										</label>
+										<input id="obj-sil-dist" type="range" min="15" max="900" step="2" value="180">
+									</div>
+
+									<div class="control-row">
+										<label for="obj-sil-thick">
+											<span>Espessura 3D (volume)</span>
+											<strong id="obj-sil-thick-val">14</strong>
+										</label>
+										<input id="obj-sil-thick" type="range" min="0" max="240" step="2" value="14">
+									</div>
+
+									<div class="control-row">
+										<label for="obj-sil-extrude"><span>Direção da Espessura</span></label>
+										<select id="obj-sil-extrude" class="studio-select">
+											<option value="back">Para trás (fixa frente na foto)</option>
+											<option value="center">Centralizada</option>
+											<option value="front">Para frente (rumo à câmera)</option>
+										</select>
+									</div>
+
+									<div class="control-row">
+										<label for="obj-sil-yaw">
+											<span>Ajuste Horizontal (Yaw °)</span>
+											<strong id="obj-sil-yaw-val">0°</strong>
+										</label>
+										<input id="obj-sil-yaw" type="range" min="-80" max="80" step="1" value="0">
+									</div>
+
+									<div class="control-row">
+										<label for="obj-sil-pitch">
+											<span>Inclinação (Pitch °)</span>
+											<strong id="obj-sil-pitch-val">0°</strong>
+										</label>
+										<input id="obj-sil-pitch" type="range" min="-80" max="80" step="1" value="0">
+									</div>
+
+									<div class="obj-holes-box">
+										<div class="obj-holes-header">
+											<span>Vãos / Recortes (Balaústres, Mesas)</span>
+											<small id="obj-sil-hole-count">Nenhum vão recortado</small>
+										</div>
+										<div class="button-row">
+											<button id="obj-sil-add-hole-btn" class="panel-btn" type="button">+ Recortar Vão</button>
+											<button id="obj-sil-remove-hole-btn" class="panel-btn panel-btn-warn" type="button" disabled>Remover Vão</button>
+										</div>
 									</div>
 								</div>
 							</div>
 						</div>
 
 						<div class="panel-group">
-							<h3 class="section-title">Visualização & Oclusão</h3>
+							<h3 class="section-title">Visualização &amp; Oclusão</h3>
 							<div class="control-row checkbox-row">
 								<label for="toggle-occluder-preview">
 									<input id="toggle-occluder-preview" type="checkbox">
-									<span>Mostrar blocos (calibração)</span>
+									<span>Mostrar objetos (calibração)</span>
 								</label>
+							</div>
+							<div class="control-row">
+								<label for="obj-preview-opacity-slider">
+									<span>Opacidade na calibração</span>
+									<strong id="obj-preview-opacity-val">45%</strong>
+								</label>
+								<input id="obj-preview-opacity-slider" type="range" min="10" max="85" step="5" value="45">
 							</div>
 							<div class="control-row checkbox-row">
 								<label for="toggle-occluder-enabled">
 									<input id="toggle-occluder-enabled" type="checkbox" checked>
-									<span>Ativar oclusão (passar por trás)</span>
+									<span>Ativar oclusão e colisão na cena</span>
 								</label>
 							</div>
 						</div>
@@ -531,6 +668,20 @@
 				</div>
 			</div>
 		</aside>
+
+		<!-- Planta Baixa 2D Interativa (Studio Objetos) -->
+		<div id="studio-minimap-card" class="studio-minimap-card" hidden>
+			<div class="studio-minimap-header">
+				<span>Planta Baixa 2D (Arraste objetos)</span>
+				<button id="studio-minimap-close-btn" class="studio-minimap-close" type="button" aria-label="Fechar planta baixa">×</button>
+			</div>
+			<canvas id="studio-minimap-canvas" width="220" height="220"></canvas>
+			<div class="studio-minimap-legend">
+				<span><i style="background:#38bdf8"></i>Câmera</span>
+				<span><i style="background:#f472b6"></i>Avatar</span>
+				<span><i style="background:#ff7a1a"></i>Objetos</span>
+			</div>
+		</div>
 
 		<div id="joystick-zone" class="joystick-zone" aria-label="Joystick para controlar o avatar">
 			<div id="joystick-base" class="joystick-base">
