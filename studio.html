@@ -51,7 +51,7 @@
 			<div class="button-row" style="flex-wrap:wrap;">
 				<button id="mode-mark-btn" class="panel-btn is-active" type="button" style="flex:1 1 calc(50% - 3px);">Marcar Chão</button>
 				<button id="mode-walk-btn" class="panel-btn" type="button" style="flex:1 1 calc(50% - 3px);">Andar no Chão</button>
-				<button id="mode-mirror-btn" class="panel-btn" type="button" style="flex:1 1 calc(50% - 3px);">Espelho</button>
+				<button id="mode-mirror-btn" class="panel-btn" type="button" style="flex:1 1 calc(50% - 3px);">Reflexo</button>
 				<button id="mode-occluder-btn" class="panel-btn" type="button" style="flex:1 1 calc(50% - 3px);">Blocos 3D</button>
 			</div>
 
@@ -190,22 +190,41 @@
 			</div>
 
 			<div class="panel-section">
-				<h2 class="section-title">Espelho (Reflexo 3D)</h2>
-				<p id="mirror-status" class="panel-hint">Selecione "Espelho", clique os 4 cantos na foto e gere o plano refletor.</p>
+				<h2 class="section-title">Reflexos 3D</h2>
+				<p id="mirror-status" class="panel-hint">Selecione "Reflexo", clique os cantos na foto (mín. 3) e gere o plano refletor.</p>
 
 				<div class="button-row">
 					<button id="undo-mirror-btn" class="panel-btn" type="button">Desfazer Ponto</button>
-					<button id="generate-mirror-btn" class="panel-btn panel-btn-primary" type="button" disabled>Gerar Espelho</button>
+					<button id="generate-mirror-btn" class="panel-btn panel-btn-primary" type="button" disabled>Gerar Reflexo</button>
 				</div>
 
 				<div class="button-row">
-					<button id="clear-mirror-btn" class="panel-btn panel-btn-warn" type="button">Limpar Espelho</button>
+					<button id="remove-mirror-btn" class="panel-btn panel-btn-warn" type="button" disabled>Remover Reflexo</button>
+					<button id="clear-mirror-btn" class="panel-btn panel-btn-warn" type="button">Limpar Reflexos</button>
 				</div>
+
+				<div class="control-row" style="margin-top:8px;">
+					<label for="mirror-select">
+						<span>Reflexo selecionado</span>
+					</label>
+					<select id="mirror-select" class="studio-select" disabled>
+						<option value="-1">Nenhum reflexo criado</option>
+					</select>
+				</div>
+
+				<div class="control-row">
+					<label for="mirror-name-input">
+						<span>Nome do reflexo</span>
+					</label>
+					<input id="mirror-name-input" type="text" placeholder="Ex: TV, Porta de Vidro, Espelho" disabled style="width:100%;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.85);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);box-sizing:border-box;">
+				</div>
+
+				<p id="mirror-editor-hint" class="panel-hint">Arraste pontos ciano/laranja para mover, puxe pontos verdes nas bordas para inserir, ou clique direito / Delete para remover.</p>
 
 				<div class="control-row checkbox-row" style="margin-top:8px;">
 					<label for="toggle-mirror">
-						<input id="toggle-mirror" type="checkbox" checked>
-						<span>Mostrar espelho</span>
+						<input id="toggle-mirror" type="checkbox" checked disabled>
+						<span>Ativar reflexo selecionado</span>
 					</label>
 				</div>
 
@@ -218,18 +237,18 @@
 
 				<div class="control-row">
 					<label for="mirror-distance-slider">
-						<span>Distância do espelho</span>
+						<span>Distância do reflexo</span>
 						<strong id="mirror-distance-value">220</strong>
 					</label>
-					<input id="mirror-distance-slider" type="range" min="60" max="480" step="5" value="220">
+					<input id="mirror-distance-slider" type="range" min="60" max="480" step="5" value="220" disabled>
 				</div>
 
 				<div class="control-row">
 					<label for="mirror-yaw-slider">
 						<span>Ângulo da parede (°)</span>
-						<strong id="mirror-yaw-value">7°</strong>
+						<strong id="mirror-yaw-value">0°</strong>
 					</label>
-					<input id="mirror-yaw-slider" type="range" min="-70" max="70" step="1" value="7">
+					<input id="mirror-yaw-slider" type="range" min="-70" max="70" step="1" value="0" disabled>
 				</div>
 
 				<div class="control-row">
@@ -237,7 +256,7 @@
 						<span>Intensidade do reflexo (%)</span>
 						<strong id="mirror-opacity-value">100%</strong>
 					</label>
-					<input id="mirror-opacity-slider" type="range" min="10" max="100" step="5" value="100">
+					<input id="mirror-opacity-slider" type="range" min="10" max="100" step="5" value="100" disabled>
 				</div>
 			</div>
 

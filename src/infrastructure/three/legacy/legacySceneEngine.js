@@ -3,6 +3,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CubemapTextureCache } from '../panorama/CubemapTextureCache';
 import { FloorVertexEditor } from '../floor/FloorVertexEditor';
+import { ReflectionVertexEditor } from '../mirror/ReflectionVertexEditor';
+import {
+	buildReflectionShapeGeometry,
+	computeReflectionPlaneProjection,
+} from '../mirror/reflectionGeometry';
+import { CreateReflectionUseCase } from '@application/use-cases/mirror/CreateReflectionUseCase';
+import { UpdateReflectionUseCase } from '@application/use-cases/mirror/UpdateReflectionUseCase';
+import { RemoveReflectionUseCase } from '@application/use-cases/mirror/RemoveReflectionUseCase';
 import {
 	orientationFromCameraPose,
 	resolveInitialCameraPose,
@@ -285,16 +293,18 @@ export function startLegacyScene( options = {} ) {
 			let walkPathMarkersGroup = null;
 			let lastWalkMarkerCount = - 1;
 
-			// Estado do espelho (plano refletor 3D transparente sobre a foto 360°)
+			// Estado dos reflexos 3D (planos refletores transparentes sobre a foto 360°)
+			const createReflectionUseCase = new CreateReflectionUseCase();
+			const updateReflectionUseCase = new UpdateReflectionUseCase();
+			const removeReflectionUseCase = new RemoveReflectionUseCase();
 			let pendingMirrorDirs = [];
-			let mirrorDirs = [];
+			let reflections = [];
+			let selectedReflectionIndex = - 1;
+			const reflectionRuntimes = [];
 			let pendingMirrorMarkersGroup;
 			let pendingMirrorOutline = null;
-			let mirrorMesh = null;
-			let mirrorOutline = null;
-			let mirrorDistance = 220;
-			let mirrorYawDeg = 7;
-			let mirrorOpacity = 1.0;
+			let reflectionVertexEditor = null;
+			let reflectionEditorFeedbackTimer = null;
 			const MIRROR_MARKER_RADIUS = SPHERE_RADIUS * 0.985;
 
 			// Estado dos blocos 3D de oclusão (objetos à frente do avatar)
@@ -370,6 +380,7 @@ export function startLegacyScene( options = {} ) {
 				createFloorObjects();
 				createFloorVertexEditor();
 				createMirrorObjects();
+				createReflectionVertexEditor();
 				createOccluderObjects();
 				createAvatarObjects();
 				setupUi();
@@ -391,8 +402,24 @@ export function startLegacyScene( options = {} ) {
 
 					if ( PREDEFINED_MIRROR_DIRS.length >= 3 ) {
 
-						mirrorDirs = PREDEFINED_MIRROR_DIRS.map( ( d ) => new THREE.Vector3( d.x, d.y, d.z ).normalize() );
-						rebuildMirrorGeometry();
+						const res = createReflectionUseCase.execute( {
+							reflections,
+							dirs: PREDEFINED_MIRROR_DIRS.map( ( d ) => ( { x: d.x, y: d.y, z: d.z } ) ),
+							options: {
+								id: 'mirror-1',
+								name: 'Reflexo 1',
+								distance: 220,
+								yawDeg: 7,
+								opacity: 1.0,
+							},
+						} );
+						if ( res.ok ) {
+
+							reflections = res.value.reflections;
+							selectedReflectionIndex = res.value.createdIndex;
+							syncAllReflectionRuntimes();
+
+						}
 
 					}
 
@@ -526,14 +553,7 @@ export function startLegacyScene( options = {} ) {
 				if ( ui.cameraFollowHeightSlider ) ui.cameraFollowHeightSlider.value = String( cameraFollowHeightPct );
 				if ( ui.cameraFollowHeightValue ) ui.cameraFollowHeightValue.textContent = `${ cameraFollowHeightPct }%`;
 
-				if ( ui.mirrorDistanceSlider ) ui.mirrorDistanceSlider.value = String( mirrorDistance );
-				if ( ui.mirrorDistanceValue ) ui.mirrorDistanceValue.textContent = String( mirrorDistance );
-
-				if ( ui.mirrorYawSlider ) ui.mirrorYawSlider.value = String( mirrorYawDeg );
-				if ( ui.mirrorYawValue ) ui.mirrorYawValue.textContent = `${ mirrorYawDeg }°`;
-
-				if ( ui.mirrorOpacitySlider ) ui.mirrorOpacitySlider.value = String( Math.round( mirrorOpacity * 100 ) );
-				if ( ui.mirrorOpacityValue ) ui.mirrorOpacityValue.textContent = `${ Math.round( mirrorOpacity * 100 ) }%`;
+				syncSelectedReflectionControls();
 
 			}
 
@@ -578,29 +598,53 @@ export function startLegacyScene( options = {} ) {
 
 				}
 
-				// Mirrors
+				// Reflexos (mirrors)
 				pendingMirrorDirs = [];
-				mirrorDirs = [];
+				reflections = [];
+				selectedReflectionIndex = - 1;
 				clearPendingMirrorVisuals();
-				disposeMirrorMesh();
+				disposeAllReflectionRuntimes();
 
 				if ( Array.isArray( env.mirrors ) && env.mirrors.length > 0 ) {
 
-					const primaryMirror = env.mirrors[ 0 ];
-					if ( typeof primaryMirror.distance === 'number' ) mirrorDistance = primaryMirror.distance;
-					if ( typeof primaryMirror.yawDeg === 'number' ) mirrorYawDeg = primaryMirror.yawDeg;
-					if ( typeof primaryMirror.opacity === 'number' ) mirrorOpacity = primaryMirror.opacity;
-					if ( ui && ui.toggleMirror && typeof primaryMirror.enabled === 'boolean' ) {
+					for ( let i = 0; i < env.mirrors.length; i ++ ) {
 
-						ui.toggleMirror.checked = primaryMirror.enabled;
+						const rawMirror = env.mirrors[ i ];
+						if ( ! rawMirror || ! Array.isArray( rawMirror.dirs ) || rawMirror.dirs.length < 3 ) continue;
+
+						const res = createReflectionUseCase.execute( {
+							reflections,
+							dirs: rawMirror.dirs.map( ( d ) => ( { x: d.x, y: d.y, z: d.z } ) ),
+							options: {
+								id: rawMirror.id || `reflection-${ i + 1 }`,
+								name: rawMirror.name || `Reflexo ${ i + 1 }`,
+								enabled: typeof rawMirror.enabled === 'boolean' ? rawMirror.enabled : true,
+								distance: typeof rawMirror.distance === 'number' ? rawMirror.distance : 220,
+								yawDeg: typeof rawMirror.yawDeg === 'number' ? rawMirror.yawDeg : 0,
+								opacity: typeof rawMirror.opacity === 'number' ? rawMirror.opacity : 1.0,
+							},
+						} );
+
+						if ( res.ok ) {
+
+							reflections = res.value.reflections;
+
+						}
 
 					}
-					if ( Array.isArray( primaryMirror.dirs ) && primaryMirror.dirs.length >= 3 ) {
 
-						mirrorDirs = primaryMirror.dirs.map( ( d ) => new THREE.Vector3( d.x, d.y, d.z ).normalize() );
-						rebuildMirrorGeometry();
+					if ( reflections.length > 0 ) {
+
+						selectedReflectionIndex = 0;
+						syncAllReflectionRuntimes();
 
 					}
+
+				}
+				if ( reflectionVertexEditor ) {
+
+					reflectionVertexEditor.setSelectedReflectionIndex( selectedReflectionIndex );
+					reflectionVertexEditor.syncHandles();
 
 				}
 
@@ -664,25 +708,21 @@ export function startLegacyScene( options = {} ) {
 					} ) )
 				);
 
-				const existingMirror = base && Array.isArray( base.mirrors ) && base.mirrors.length > 0
-					? base.mirrors[ 0 ]
-					: null;
-
-				const serializedMirrors = mirrorDirs.length >= 3
-					? [ {
-						id: existingMirror && existingMirror.id ? existingMirror.id : 'mirror-1',
-						name: existingMirror && existingMirror.name ? existingMirror.name : 'Espelho Principal',
-						enabled: ui && ui.toggleMirror ? Boolean( ui.toggleMirror.checked ) : true,
-						distance: mirrorDistance,
-						yawDeg: mirrorYawDeg,
-						opacity: roundCoord( mirrorOpacity, 3 ),
-						dirs: mirrorDirs.map( ( d ) => ( {
+				const serializedMirrors = reflections
+					.filter( ( r ) => Array.isArray( r.dirs ) && r.dirs.length >= 3 )
+					.map( ( r, idx ) => ( {
+						id: r.id || `reflection-${ idx + 1 }`,
+						name: r.name || `Reflexo ${ idx + 1 }`,
+						enabled: Boolean( r.enabled ),
+						distance: r.distance,
+						yawDeg: r.yawDeg,
+						opacity: roundCoord( r.opacity, 3 ),
+						dirs: r.dirs.map( ( d ) => ( {
 							x: roundCoord( d.x, 6 ),
 							y: roundCoord( d.y, 6 ),
 							z: roundCoord( d.z, 6 ),
 						} ) ),
-					} ]
-					: [];
+					} ) );
 
 				const serializedOccluders = occluderBlocks.map( ( block, index ) => {
 
@@ -941,6 +981,213 @@ export function startLegacyScene( options = {} ) {
 					onFeedback: ( message ) => {
 
 						showFloorEditorFeedback( message );
+
+					},
+				} );
+
+			}
+
+			function showReflectionEditorFeedback( message ) {
+
+				if ( ! ui || ! ui.mirrorEditorHint ) return;
+				ui.mirrorEditorHint.textContent = message;
+				if ( reflectionEditorFeedbackTimer ) {
+
+					clearTimeout( reflectionEditorFeedbackTimer );
+
+				}
+				reflectionEditorFeedbackTimer = setTimeout( () => {
+
+					if ( ui && ui.mirrorEditorHint ) {
+
+						ui.mirrorEditorHint.textContent = 'Arraste pontos ciano/laranja para mover, puxe pontos verdes nas bordas para inserir, ou clique direito / Delete para remover.';
+
+					}
+					reflectionEditorFeedbackTimer = null;
+
+				}, 3200 );
+
+			}
+
+			function getSelectedReflection() {
+
+				if ( selectedReflectionIndex < 0 || selectedReflectionIndex >= reflections.length ) {
+
+					return null;
+
+				}
+				return reflections[ selectedReflectionIndex ];
+
+			}
+
+			function syncReflectionSelect() {
+
+				if ( ! ui || ! ui.mirrorSelect ) return;
+
+				const select = ui.mirrorSelect;
+				select.innerHTML = '';
+
+				if ( reflections.length === 0 ) {
+
+					const opt = document.createElement( 'option' );
+					opt.value = '-1';
+					opt.textContent = 'Nenhum reflexo criado';
+					select.appendChild( opt );
+					select.disabled = true;
+					if ( ui.removeMirrorBtn ) ui.removeMirrorBtn.disabled = true;
+					return;
+
+				}
+
+				if ( selectedReflectionIndex < 0 || selectedReflectionIndex >= reflections.length ) {
+
+					selectedReflectionIndex = reflections.length - 1;
+
+				}
+
+				reflections.forEach( ( ref, idx ) => {
+
+					const opt = document.createElement( 'option' );
+					opt.value = String( idx );
+					const disabledTag = ref.enabled ? '' : ' [off]';
+					opt.textContent = `${ idx + 1 }. ${ ref.name } (${ ref.dirs.length } pts)${ disabledTag }`;
+					select.appendChild( opt );
+
+				} );
+
+				select.value = String( selectedReflectionIndex );
+				select.disabled = false;
+				if ( ui.removeMirrorBtn ) ui.removeMirrorBtn.disabled = false;
+
+			}
+
+			function syncSelectedReflectionControls() {
+
+				if ( ! ui ) return;
+				const selected = getSelectedReflection();
+				const hasSelection = selected !== null;
+
+				if ( ui.mirrorNameInput ) {
+
+					ui.mirrorNameInput.disabled = ! hasSelection;
+					if ( document.activeElement !== ui.mirrorNameInput ) {
+
+						ui.mirrorNameInput.value = hasSelection ? selected.name : '';
+
+					}
+
+				}
+
+				if ( ui.toggleMirror ) {
+
+					ui.toggleMirror.disabled = ! hasSelection;
+					ui.toggleMirror.checked = hasSelection ? Boolean( selected.enabled ) : false;
+
+				}
+
+				if ( ui.mirrorDistanceSlider ) {
+
+					ui.mirrorDistanceSlider.disabled = ! hasSelection;
+					const dist = hasSelection ? selected.distance : 220;
+					ui.mirrorDistanceSlider.value = String( dist );
+					if ( ui.mirrorDistanceValue ) ui.mirrorDistanceValue.textContent = String( dist );
+
+				}
+
+				if ( ui.mirrorYawSlider ) {
+
+					ui.mirrorYawSlider.disabled = ! hasSelection;
+					const yaw = hasSelection ? selected.yawDeg : 0;
+					ui.mirrorYawSlider.value = String( yaw );
+					if ( ui.mirrorYawValue ) ui.mirrorYawValue.textContent = `${ yaw }°`;
+
+				}
+
+				if ( ui.mirrorOpacitySlider ) {
+
+					ui.mirrorOpacitySlider.disabled = ! hasSelection;
+					const pct = hasSelection ? Math.round( selected.opacity * 100 ) : 100;
+					ui.mirrorOpacitySlider.value = String( pct );
+					if ( ui.mirrorOpacityValue ) ui.mirrorOpacityValue.textContent = `${ pct }%`;
+
+				}
+
+			}
+
+			function projectRayToSphereDirection( ray ) {
+
+				if ( ! sphereMesh ) return null;
+				const tempRaycaster = new THREE.Raycaster();
+				tempRaycaster.ray.copy( ray );
+				const hits = tempRaycaster.intersectObject( sphereMesh, false );
+				if ( hits.length === 0 ) return null;
+				return hits[ 0 ].point.clone().normalize();
+
+			}
+
+			function createReflectionVertexEditor() {
+
+				if ( ! visualization.showStudioMenu ) return;
+
+				reflectionVertexEditor = new ReflectionVertexEditor( {
+					scene,
+					camera,
+					domElement: renderer.domElement,
+					markerRadius: MIRROR_MARKER_RADIUS,
+					getReflections: () => reflections,
+					getPendingDirs: () => pendingMirrorDirs,
+					projectRayToDirection: ( ray ) => projectRayToSphereDirection( ray ),
+					onReflectionsChanged: ( updatedReflections, isDragging = false ) => {
+
+						reflections = updatedReflections;
+						if ( reflections.length === 0 ) {
+
+							selectedReflectionIndex = - 1;
+
+						} else if ( selectedReflectionIndex < 0 || selectedReflectionIndex >= reflections.length ) {
+
+							selectedReflectionIndex = reflections.length - 1;
+
+						}
+						syncAllReflectionRuntimes();
+						if ( ! isDragging ) {
+
+							syncReflectionSelect();
+							syncSelectedReflectionControls();
+							updateUiStatus();
+
+						}
+
+					},
+					onPendingDirsChanged: ( updatedDirs ) => {
+
+						pendingMirrorDirs = updatedDirs.map( ( d ) => new THREE.Vector3( d.x, d.y, d.z ).normalize() );
+						rebuildPendingMirrorMarkers();
+						updatePendingMirrorOutline();
+						updateUiStatus();
+
+					},
+					onClosePendingReflection: () => {
+
+						generateMirrorFromPending();
+
+					},
+					onControlsEnabledChange: ( enabled ) => {
+
+						controls.enabled = enabled;
+
+					},
+					onSelectionChange: ( nextSelectedIdx ) => {
+
+						selectedReflectionIndex = nextSelectedIdx;
+						syncReflectionSelect();
+						syncSelectedReflectionControls();
+						updateUiStatus();
+
+					},
+					onFeedback: ( message ) => {
+
+						showReflectionEditorFeedback( message );
 
 					},
 				} );
@@ -1891,7 +2138,7 @@ export function startLegacyScene( options = {} ) {
 
 				if ( ui.copyMirrorPointsBtn ) {
 
-					ui.copyMirrorPointsBtn.disabled = mirrorDirs.length === 0 && pendingMirrorDirs.length === 0;
+					ui.copyMirrorPointsBtn.disabled = reflections.length === 0 && pendingMirrorDirs.length === 0;
 
 				}
 
@@ -1909,6 +2156,19 @@ export function startLegacyScene( options = {} ) {
 
 				}
 				syncFloorPolygonSelect();
+				if ( reflectionVertexEditor ) {
+
+					const reflectionEditorActive = Boolean( visualization.showStudioMenu && interactionMode === 'mirror' );
+					reflectionVertexEditor.setActive( reflectionEditorActive );
+					if ( pendingMirrorMarkersGroup ) {
+
+						pendingMirrorMarkersGroup.visible = ! reflectionEditorActive;
+
+					}
+
+				}
+				syncReflectionSelect();
+				syncSelectedReflectionControls();
 				if ( ui.modeMirrorBtn ) {
 
 					ui.modeMirrorBtn.classList.toggle( 'is-active', interactionMode === 'mirror' );
@@ -1964,17 +2224,19 @@ export function startLegacyScene( options = {} ) {
 
 				if ( ui.mirrorStatus ) {
 
-					if ( mirrorDirs.length >= 3 ) {
+					const selected = getSelectedReflection();
+					if ( pendingMirrorDirs.length > 0 ) {
 
-						ui.mirrorStatus.textContent = `Espelho ativo (${ mirrorDirs.length } cantos) | Distância ${ mirrorDistance }, Ângulo ${ mirrorYawDeg }°.`;
+						ui.mirrorStatus.textContent = `Cantos do novo reflexo marcados: ${ pendingMirrorDirs.length } (mín. 3, ideal 4) | Reflexos no ambiente: ${ reflections.length }.`;
 
-					} else if ( pendingMirrorDirs.length > 0 ) {
+					} else if ( selected ) {
 
-						ui.mirrorStatus.textContent = `Cantos do espelho marcados: ${ pendingMirrorDirs.length } (mín. 3, ideal 4).`;
+						const activeCount = reflections.filter( ( r ) => r.enabled ).length;
+						ui.mirrorStatus.textContent = `${ reflections.length } ${ reflections.length === 1 ? 'reflexo' : 'reflexos' } (${ activeCount } ${ activeCount === 1 ? 'ativo' : 'ativos' }) | Selecionado: ${ selected.name } (${ selected.dirs.length } pts).`;
 
 					} else {
 
-						ui.mirrorStatus.textContent = 'Selecione "Espelho", clique os 4 cantos na foto e gere o plano refletor.';
+						ui.mirrorStatus.textContent = 'Selecione "Reflexo", clique os cantos na foto (mín. 3) e gere o plano refletor.';
 
 					}
 
@@ -2766,6 +3028,23 @@ export function startLegacyScene( options = {} ) {
 
 			}
 
+			function rebuildPendingMirrorMarkers() {
+
+				while ( pendingMirrorMarkersGroup.children.length > 0 ) {
+
+					const child = pendingMirrorMarkersGroup.children.pop();
+					child.geometry.dispose();
+					child.material.dispose();
+
+				}
+				for ( const dir of pendingMirrorDirs ) {
+
+					addPendingMirrorMarker( dir );
+
+				}
+
+			}
+
 			function clearPendingMirrorVisuals() {
 
 				while ( pendingMirrorMarkersGroup.children.length > 0 ) {
@@ -2787,29 +3066,47 @@ export function startLegacyScene( options = {} ) {
 
 			}
 
-			function disposeMirrorMesh() {
+			function disposeSingleReflectionRuntime( runtime ) {
 
-				if ( mirrorOutline ) {
+				if ( ! runtime ) return;
+				if ( runtime.outline ) {
 
-					scene.remove( mirrorOutline );
-					mirrorOutline.geometry.dispose();
-					mirrorOutline.material.dispose();
-					mirrorOutline = null;
+					scene.remove( runtime.outline );
+					runtime.outline.geometry.dispose();
+					runtime.outline.material.dispose();
+					runtime.outline = null;
 
 				}
+				if ( runtime.mesh ) {
 
-				if ( mirrorMesh ) {
-
-					scene.remove( mirrorMesh );
-					if ( mirrorMesh.geometry ) mirrorMesh.geometry.dispose();
-					if ( mirrorMesh.dispose ) mirrorMesh.dispose();
-					mirrorMesh = null;
+					scene.remove( runtime.mesh );
+					if ( runtime.mesh.geometry ) runtime.mesh.geometry.dispose();
+					if ( runtime.mesh.dispose ) runtime.mesh.dispose();
+					runtime.mesh = null;
 
 				}
 
 			}
 
-			function createMirrorReflectorMesh( geometry ) {
+			function disposeAllReflectionRuntimes() {
+
+				while ( reflectionRuntimes.length > 0 ) {
+
+					disposeSingleReflectionRuntime( reflectionRuntimes.pop() );
+
+				}
+
+			}
+
+			function isReflectionOutlineVisible() {
+
+				return visualization.showStudioMenu && ui && ui.toggleMirrorOutline
+					? ui.toggleMirrorOutline.checked
+					: visualization.showMirrorOutline;
+
+			}
+
+			function createMirrorReflectorMesh( geometry, initialOpacity = 1.0 ) {
 
 				const mesh = new THREE.Mesh( geometry );
 				mesh.renderOrder = 2;
@@ -2849,7 +3146,7 @@ export function startLegacyScene( options = {} ) {
 					uniforms: {
 						tDiffuse: { value: renderTarget.texture },
 						textureMatrix: { value: textureMatrix },
-						opacity: { value: mirrorOpacity },
+						opacity: { value: initialOpacity },
 					},
 					vertexShader: /* glsl */`
 						uniform mat4 textureMatrix;
@@ -3011,9 +3308,20 @@ export function startLegacyScene( options = {} ) {
 					hideCandidate( walkTargetRing );
 					hideCandidate( walkPathLine );
 					hideCandidate( walkPathMarkersGroup );
-					hideCandidate( mirrorOutline );
 					hideCandidate( pendingMirrorMarkersGroup );
 					hideCandidate( pendingMirrorOutline );
+					if ( floorVertexEditor && floorVertexEditor.getRootGroup ) hideCandidate( floorVertexEditor.getRootGroup() );
+					if ( reflectionVertexEditor && reflectionVertexEditor.getRootGroup ) hideCandidate( reflectionVertexEditor.getRootGroup() );
+					for ( let r = 0; r < reflectionRuntimes.length; r ++ ) {
+
+						hideCandidate( reflectionRuntimes[ r ].outline );
+						if ( reflectionRuntimes[ r ].mesh && reflectionRuntimes[ r ].mesh !== mesh ) {
+
+							hideCandidate( reflectionRuntimes[ r ].mesh );
+
+						}
+
+					}
 					mesh.visible = false;
 
 					const currentRenderTarget = curRenderer.getRenderTarget();
@@ -3092,107 +3400,108 @@ export function startLegacyScene( options = {} ) {
 
 				if ( pendingMirrorDirs.length < 3 ) return;
 
-				mirrorDirs = pendingMirrorDirs.map( ( d ) => d.clone() );
-				pendingMirrorDirs = [];
-				clearPendingMirrorVisuals();
-
 				const centerDir = new THREE.Vector3();
-				for ( const d of mirrorDirs ) centerDir.add( d );
+				for ( const d of pendingMirrorDirs ) centerDir.add( d );
 				if ( centerDir.lengthSq() < 1e-6 ) centerDir.set( 0, 0, - 1 );
 				centerDir.normalize();
 
-				mirrorDistance = estimateMirrorDistance( centerDir );
-				if ( ui && ui.mirrorDistanceSlider ) {
+				const estimatedDistance = estimateMirrorDistance( centerDir );
+				const dirsInput = pendingMirrorDirs.map( ( d ) => ( { x: d.x, y: d.y, z: d.z } ) );
 
-					ui.mirrorDistanceSlider.value = String( mirrorDistance );
-					ui.mirrorDistanceValue.textContent = String( mirrorDistance );
+				const result = createReflectionUseCase.execute( {
+					reflections,
+					dirs: dirsInput,
+					options: {
+						distance: estimatedDistance,
+						yawDeg: 0,
+						opacity: 1.0,
+						enabled: true,
+					},
+				} );
 
-				}
+				if ( ! result.ok ) {
 
-				rebuildMirrorGeometry();
-
-				if ( interactionMode === 'mirror' && floorPolygons.length > 0 ) {
-
-					interactionMode = 'walk';
-
-				}
-
-				updateUiStatus();
-
-			}
-
-			function rebuildMirrorGeometry() {
-
-				disposeMirrorMesh();
-
-				if ( mirrorDirs.length < 3 ) {
-
-					updateUiStatus();
+					showReflectionEditorFeedback( result.error.message );
 					return;
 
 				}
 
-				const centerDir = new THREE.Vector3();
-				for ( const d of mirrorDirs ) centerDir.add( d );
-				if ( centerDir.lengthSq() < 1e-6 ) centerDir.set( 0, 0, - 1 );
-				centerDir.normalize();
+				reflections = result.value.reflections;
+				selectedReflectionIndex = result.value.createdIndex;
+				pendingMirrorDirs = [];
+				clearPendingMirrorVisuals();
 
-				const horizDir = new THREE.Vector3( centerDir.x, 0, centerDir.z );
-				if ( horizDir.lengthSq() < 1e-6 ) horizDir.set( 0, 0, - 1 );
-				horizDir.normalize();
+				syncAllReflectionRuntimes();
+				if ( reflectionVertexEditor ) {
 
-				const planeNormal = horizDir.clone().negate();
-				planeNormal.applyAxisAngle( new THREE.Vector3( 0, 1, 0 ), THREE.MathUtils.degToRad( mirrorYawDeg ) );
-				planeNormal.normalize();
-
-				const planePoint = centerDir.clone().multiplyScalar( mirrorDistance );
-				const planeConstant = planePoint.dot( planeNormal );
-
-				const worldPoints = [];
-				for ( const u of mirrorDirs ) {
-
-					let denom = u.dot( planeNormal );
-					if ( denom > - 0.05 ) denom = - 0.05;
-					const t = planeConstant / denom;
-					worldPoints.push( u.clone().multiplyScalar( Math.max( 10, t ) ) );
+					reflectionVertexEditor.setSelectedReflectionIndex( selectedReflectionIndex );
+					reflectionVertexEditor.syncHandles();
 
 				}
-
-				const zAxis = planeNormal.clone().normalize();
-				const xAxis = new THREE.Vector3().crossVectors( new THREE.Vector3( 0, 1, 0 ), zAxis ).normalize();
-				const yAxis = new THREE.Vector3().crossVectors( zAxis, xAxis ).normalize();
-				const basisMatrix = new THREE.Matrix4().makeBasis( xAxis, yAxis, zAxis );
-
-				const shape = new THREE.Shape();
-				for ( let i = 0; i < worldPoints.length; i ++ ) {
-
-					const rel = worldPoints[ i ].clone().sub( planePoint );
-					const lx = rel.dot( xAxis );
-					const ly = rel.dot( yAxis );
-					if ( i === 0 ) shape.moveTo( lx, ly );
-					else shape.lineTo( lx, ly );
-
-				}
-				shape.closePath();
-
-				const mirrorGeo = new THREE.ShapeGeometry( shape );
-				mirrorMesh = createMirrorReflectorMesh( mirrorGeo );
-				mirrorMesh.position.copy( planePoint );
-				mirrorMesh.quaternion.setFromRotationMatrix( basisMatrix );
-				mirrorMesh.visible = ui && ui.toggleMirror ? ui.toggleMirror.checked : true;
-				scene.add( mirrorMesh );
-
-				const outlinePts = [ ...worldPoints, worldPoints[ 0 ] ];
-				const outlineGeo = new THREE.BufferGeometry().setFromPoints( outlinePts );
-				const outlineMat = new THREE.LineBasicMaterial( { color: 0x00e5ff } );
-				mirrorOutline = new THREE.Line( outlineGeo, outlineMat );
-				mirrorOutline.visible = visualization.showStudioMenu && ui && ui.toggleMirrorOutline
-					? ui.toggleMirrorOutline.checked
-					: visualization.showMirrorOutline;
-				mirrorOutline.renderOrder = 3;
-				scene.add( mirrorOutline );
-
+				syncReflectionSelect();
+				syncSelectedReflectionControls();
 				updateUiStatus();
+				showReflectionEditorFeedback( `${ result.value.created.name } criado! Ajuste os pontos ou marque outro reflexo.` );
+
+			}
+
+			function syncAllReflectionRuntimes() {
+
+				const outlineVisible = isReflectionOutlineVisible();
+
+				// Remove extra runtimes if reflections were deleted
+				while ( reflectionRuntimes.length > reflections.length ) {
+
+					disposeSingleReflectionRuntime( reflectionRuntimes.pop() );
+
+				}
+
+				for ( let i = 0; i < reflections.length; i ++ ) {
+
+					const config = reflections[ i ];
+					const projection = computeReflectionPlaneProjection( config );
+					if ( ! projection ) continue;
+
+					const mirrorGeo = buildReflectionShapeGeometry( projection );
+					const outlinePts = [ ...projection.worldPoints, projection.worldPoints[ 0 ] ];
+
+					let runtime = reflectionRuntimes[ i ];
+					if ( ! runtime ) {
+
+						const mesh = createMirrorReflectorMesh( mirrorGeo, config.opacity );
+						scene.add( mesh );
+
+						const outlineGeo = new THREE.BufferGeometry().setFromPoints( outlinePts );
+						const outlineMat = new THREE.LineBasicMaterial( { color: 0x00e5ff } );
+						const outline = new THREE.Line( outlineGeo, outlineMat );
+						outline.renderOrder = 3;
+						scene.add( outline );
+
+						runtime = { id: config.id, mesh, outline };
+						reflectionRuntimes[ i ] = runtime;
+
+					} else {
+
+						runtime.id = config.id;
+						if ( runtime.mesh.geometry ) runtime.mesh.geometry.dispose();
+						runtime.mesh.geometry = mirrorGeo;
+						if ( runtime.mesh.material && runtime.mesh.material.uniforms.opacity ) {
+
+							runtime.mesh.material.uniforms.opacity.value = config.opacity;
+
+						}
+
+						runtime.outline.geometry.dispose();
+						runtime.outline.geometry = new THREE.BufferGeometry().setFromPoints( outlinePts );
+
+					}
+
+					runtime.mesh.position.copy( projection.planePoint );
+					runtime.mesh.quaternion.setFromRotationMatrix( projection.basisMatrix );
+					runtime.mesh.visible = Boolean( config.enabled );
+					runtime.outline.visible = outlineVisible;
+
+				}
 
 			}
 
@@ -3258,6 +3567,7 @@ export function startLegacyScene( options = {} ) {
 					pendingMirrorDirs.push( dir );
 					addPendingMirrorMarker( dir );
 					updatePendingMirrorOutline();
+					if ( reflectionVertexEditor ) reflectionVertexEditor.syncHandles();
 					updateUiStatus();
 
 				} else if ( interactionMode === 'occluder' ) {
@@ -3431,8 +3741,12 @@ export function startLegacyScene( options = {} ) {
 					toggleOccluderPreview: document.getElementById( 'toggle-occluder-preview' ),
 					toggleOccluderEnabled: document.getElementById( 'toggle-occluder-enabled' ),
 					mirrorStatus: document.getElementById( 'mirror-status' ),
+					mirrorSelect: document.getElementById( 'mirror-select' ),
+					mirrorNameInput: document.getElementById( 'mirror-name-input' ),
+					mirrorEditorHint: document.getElementById( 'mirror-editor-hint' ),
 					undoMirrorBtn: document.getElementById( 'undo-mirror-btn' ),
 					generateMirrorBtn: document.getElementById( 'generate-mirror-btn' ),
+					removeMirrorBtn: document.getElementById( 'remove-mirror-btn' ),
 					clearMirrorBtn: document.getElementById( 'clear-mirror-btn' ),
 					copyMirrorPointsBtn: document.getElementById( 'copy-mirror-points-btn' ),
 					toggleMirror: document.getElementById( 'toggle-mirror' ),
@@ -3937,6 +4251,7 @@ export function startLegacyScene( options = {} ) {
 
 						}
 						updatePendingMirrorOutline();
+						if ( reflectionVertexEditor ) reflectionVertexEditor.syncHandles();
 						updateUiStatus();
 
 					} );
@@ -3953,15 +4268,104 @@ export function startLegacyScene( options = {} ) {
 
 				}
 
+				if ( ui.removeMirrorBtn ) {
+
+					ui.removeMirrorBtn.addEventListener( 'click', () => {
+
+						if ( selectedReflectionIndex < 0 || selectedReflectionIndex >= reflections.length ) return;
+						if ( reflectionVertexEditor ) {
+
+							reflectionVertexEditor.removeReflection( selectedReflectionIndex );
+							return;
+
+						}
+						const res = removeReflectionUseCase.execute( {
+							reflections,
+							reflectionIndex: selectedReflectionIndex,
+						} );
+						if ( ! res.ok ) return;
+						reflections = res.value;
+						selectedReflectionIndex = reflections.length === 0
+							? - 1
+							: Math.min( selectedReflectionIndex, reflections.length - 1 );
+						syncAllReflectionRuntimes();
+						syncReflectionSelect();
+						syncSelectedReflectionControls();
+						updateUiStatus();
+
+					} );
+
+				}
+
 				if ( ui.clearMirrorBtn ) {
 
 					ui.clearMirrorBtn.addEventListener( 'click', () => {
 
 						pendingMirrorDirs = [];
-						mirrorDirs = [];
+						reflections = [];
+						selectedReflectionIndex = - 1;
 						clearPendingMirrorVisuals();
-						disposeMirrorMesh();
+						disposeAllReflectionRuntimes();
+						if ( reflectionVertexEditor ) {
+
+							reflectionVertexEditor.setSelectedReflectionIndex( - 1 );
+							reflectionVertexEditor.syncHandles();
+
+						}
+						syncReflectionSelect();
+						syncSelectedReflectionControls();
 						updateUiStatus();
+
+					} );
+
+				}
+
+				if ( ui.mirrorSelect ) {
+
+					ui.mirrorSelect.addEventListener( 'change', ( e ) => {
+
+						const idx = parseInt( e.target.value, 10 );
+						if ( Number.isNaN( idx ) || idx < 0 || idx >= reflections.length ) return;
+						selectedReflectionIndex = idx;
+						if ( reflectionVertexEditor ) {
+
+							reflectionVertexEditor.setSelectedReflectionIndex( idx );
+
+						}
+						syncSelectedReflectionControls();
+						updateUiStatus();
+
+					} );
+
+				}
+
+				if ( ui.mirrorNameInput ) {
+
+					ui.mirrorNameInput.addEventListener( 'input', ( e ) => {
+
+						if ( selectedReflectionIndex < 0 || selectedReflectionIndex >= reflections.length ) return;
+						const nextName = e.target.value;
+						if ( ! nextName.trim() ) return;
+						const res = updateReflectionUseCase.execute( {
+							reflections,
+							reflectionIndex: selectedReflectionIndex,
+							patch: { name: nextName },
+						} );
+						if ( ! res.ok ) return;
+						reflections = res.value;
+						syncReflectionSelect();
+						updateUiStatus();
+
+					} );
+
+					ui.mirrorNameInput.addEventListener( 'blur', () => {
+
+						const selected = getSelectedReflection();
+						if ( selected && ! ui.mirrorNameInput.value.trim() ) {
+
+							ui.mirrorNameInput.value = selected.name;
+
+						}
 
 					} );
 
@@ -3971,18 +4375,20 @@ export function startLegacyScene( options = {} ) {
 
 					ui.copyMirrorPointsBtn.addEventListener( 'click', async () => {
 
-						const dirs = mirrorDirs.length > 0 ? mirrorDirs : pendingMirrorDirs;
+						const selected = getSelectedReflection();
+						const dirs = selected ? selected.dirs : pendingMirrorDirs;
 						if ( dirs.length === 0 ) return;
 
 						const payload = {
+							name: selected ? selected.name : 'Reflexo',
 							dirs: dirs.map( ( d ) => ( {
 								x: Number( d.x.toFixed( 6 ) ),
 								y: Number( d.y.toFixed( 6 ) ),
 								z: Number( d.z.toFixed( 6 ) ),
 							} ) ),
-							distance: mirrorDistance,
-							yawDeg: mirrorYawDeg,
-							opacity: mirrorOpacity,
+							distance: selected ? selected.distance : 220,
+							yawDeg: selected ? selected.yawDeg : 0,
+							opacity: selected ? selected.opacity : 1.0,
 						};
 						const text = JSON.stringify( payload, null, 2 );
 
@@ -4019,7 +4425,17 @@ export function startLegacyScene( options = {} ) {
 
 					ui.toggleMirror.addEventListener( 'change', ( e ) => {
 
-						if ( mirrorMesh ) mirrorMesh.visible = e.target.checked;
+						if ( selectedReflectionIndex < 0 || selectedReflectionIndex >= reflections.length ) return;
+						const res = updateReflectionUseCase.execute( {
+							reflections,
+							reflectionIndex: selectedReflectionIndex,
+							patch: { enabled: e.target.checked },
+						} );
+						if ( ! res.ok ) return;
+						reflections = res.value;
+						syncAllReflectionRuntimes();
+						syncReflectionSelect();
+						updateUiStatus();
 
 					} );
 
@@ -4029,7 +4445,12 @@ export function startLegacyScene( options = {} ) {
 
 					ui.toggleMirrorOutline.addEventListener( 'change', ( e ) => {
 
-						if ( mirrorOutline ) mirrorOutline.visible = e.target.checked;
+						const visible = e.target.checked;
+						for ( const runtime of reflectionRuntimes ) {
+
+							if ( runtime.outline ) runtime.outline.visible = visible;
+
+						}
 
 					} );
 
@@ -4039,9 +4460,18 @@ export function startLegacyScene( options = {} ) {
 
 					ui.mirrorDistanceSlider.addEventListener( 'input', ( e ) => {
 
-						mirrorDistance = parseFloat( e.target.value );
-						ui.mirrorDistanceValue.textContent = String( mirrorDistance );
-						if ( mirrorDirs.length >= 3 ) rebuildMirrorGeometry();
+						if ( selectedReflectionIndex < 0 || selectedReflectionIndex >= reflections.length ) return;
+						const distance = parseFloat( e.target.value );
+						ui.mirrorDistanceValue.textContent = String( distance );
+						const res = updateReflectionUseCase.execute( {
+							reflections,
+							reflectionIndex: selectedReflectionIndex,
+							patch: { distance },
+						} );
+						if ( ! res.ok ) return;
+						reflections = res.value;
+						syncAllReflectionRuntimes();
+						if ( reflectionVertexEditor ) reflectionVertexEditor.syncHandles();
 
 					} );
 
@@ -4051,9 +4481,18 @@ export function startLegacyScene( options = {} ) {
 
 					ui.mirrorYawSlider.addEventListener( 'input', ( e ) => {
 
-						mirrorYawDeg = parseFloat( e.target.value );
-						ui.mirrorYawValue.textContent = `${ mirrorYawDeg }°`;
-						if ( mirrorDirs.length >= 3 ) rebuildMirrorGeometry();
+						if ( selectedReflectionIndex < 0 || selectedReflectionIndex >= reflections.length ) return;
+						const yawDeg = parseFloat( e.target.value );
+						ui.mirrorYawValue.textContent = `${ yawDeg }°`;
+						const res = updateReflectionUseCase.execute( {
+							reflections,
+							reflectionIndex: selectedReflectionIndex,
+							patch: { yawDeg },
+						} );
+						if ( ! res.ok ) return;
+						reflections = res.value;
+						syncAllReflectionRuntimes();
+						if ( reflectionVertexEditor ) reflectionVertexEditor.syncHandles();
 
 					} );
 
@@ -4063,14 +4502,18 @@ export function startLegacyScene( options = {} ) {
 
 					ui.mirrorOpacitySlider.addEventListener( 'input', ( e ) => {
 
+						if ( selectedReflectionIndex < 0 || selectedReflectionIndex >= reflections.length ) return;
 						const pct = parseFloat( e.target.value );
-						mirrorOpacity = pct / 100;
+						const opacity = pct / 100;
 						ui.mirrorOpacityValue.textContent = `${ pct }%`;
-						if ( mirrorMesh && mirrorMesh.material && mirrorMesh.material.uniforms.opacity ) {
-
-							mirrorMesh.material.uniforms.opacity.value = mirrorOpacity;
-
-						}
+						const res = updateReflectionUseCase.execute( {
+							reflections,
+							reflectionIndex: selectedReflectionIndex,
+							patch: { opacity },
+						} );
+						if ( ! res.ok ) return;
+						reflections = res.value;
+						syncAllReflectionRuntimes();
 
 					} );
 
@@ -4443,6 +4886,13 @@ export function startLegacyScene( options = {} ) {
 
 					}
 
+					if ( reflectionVertexEditor && reflectionVertexEditor.handlePointerDown( event ) ) {
+
+						event.stopImmediatePropagation();
+						return;
+
+					}
+
 					const coord = getNormalizedCoords( event );
 					pointerDownCoord.set( coord.x, coord.y );
 
@@ -4453,6 +4903,13 @@ export function startLegacyScene( options = {} ) {
 					if ( floorVertexEditor && floorVertexEditor.handlePointerMove( event ) ) {
 
 						event.stopImmediatePropagation();
+						return;
+
+					}
+
+					if ( reflectionVertexEditor && reflectionVertexEditor.handlePointerMove( event ) ) {
+
+						event.stopImmediatePropagation();
 
 					}
 
@@ -4461,6 +4918,13 @@ export function startLegacyScene( options = {} ) {
 				renderer.domElement.addEventListener( 'pointerup', ( event ) => {
 
 					if ( floorVertexEditor && floorVertexEditor.handlePointerUp( event ) ) {
+
+						event.stopImmediatePropagation();
+						return;
+
+					}
+
+					if ( reflectionVertexEditor && reflectionVertexEditor.handlePointerUp( event ) ) {
 
 						event.stopImmediatePropagation();
 						return;
@@ -4482,13 +4946,25 @@ export function startLegacyScene( options = {} ) {
 
 					}
 
+					if ( reflectionVertexEditor ) {
+
+						reflectionVertexEditor.handlePointerCancel();
+
+					}
+
 				} );
 
 				renderer.domElement.addEventListener( 'contextmenu', ( event ) => {
 
-					if ( floorVertexEditor ) {
+					if ( floorVertexEditor && floorVertexEditor.handleContextMenu( event ) ) {
 
-						floorVertexEditor.handleContextMenu( event );
+						return;
+
+					}
+
+					if ( reflectionVertexEditor ) {
+
+						reflectionVertexEditor.handleContextMenu( event );
 
 					}
 
@@ -4505,7 +4981,16 @@ export function startLegacyScene( options = {} ) {
 
 					if ( ui && ui.pointsOutput && document.activeElement === ui.pointsOutput ) return;
 
+					const activeTag = document.activeElement ? document.activeElement.tagName : '';
+					if ( activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT' ) return;
+
 					if ( floorVertexEditor && floorVertexEditor.handleKeyDown( event ) ) {
+
+						return;
+
+					}
+
+					if ( reflectionVertexEditor && reflectionVertexEditor.handleKeyDown( event ) ) {
 
 						return;
 
@@ -4554,9 +5039,13 @@ export function startLegacyScene( options = {} ) {
 				camera.aspect = window.innerWidth / window.innerHeight;
 				camera.updateProjectionMatrix();
 				renderer.setSize( window.innerWidth, window.innerHeight );
-				if ( mirrorMesh && mirrorMesh.resizeRenderTarget ) {
+				for ( const runtime of reflectionRuntimes ) {
 
-					mirrorMesh.resizeRenderTarget();
+					if ( runtime.mesh && runtime.mesh.resizeRenderTarget ) {
+
+						runtime.mesh.resizeRenderTarget();
+
+					}
 
 				}
 
@@ -5174,6 +5663,7 @@ export function startLegacyScene( options = {} ) {
 
 				controls.update();
 				if ( floorVertexEditor ) floorVertexEditor.updateHandleScales();
+				if ( reflectionVertexEditor ) reflectionVertexEditor.updateHandleScales();
 				renderer.render( scene, camera );
 
 			}
