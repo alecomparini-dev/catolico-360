@@ -1,6 +1,12 @@
 export type StudioInteractionMode = 'mark' | 'walk' | 'mirror' | 'occluder';
 
-export type StudioSectionId = 'environment' | 'floor' | 'objects' | 'reflections' | 'avatar';
+export type StudioSectionId =
+  | 'environment'
+  | 'floor'
+  | 'objects'
+  | 'reflections'
+  | 'lighting'
+  | 'avatar';
 
 export interface StudioSectionDefinition {
   readonly id: StudioSectionId;
@@ -48,6 +54,15 @@ export const STUDIO_SECTIONS: readonly StudioSectionDefinition[] = [
     subtitle: 'Demarque espelhos, vidros ou telas para refletir o avatar.',
     defaultInteractionMode: 'mirror',
     supportsEditMode: true,
+  },
+  {
+    id: 'lighting',
+    label: 'Iluminação',
+    shortLabel: 'Luz',
+    editActionLabel: 'Iluminação',
+    subtitle: 'Configure luz do sol, iluminação interna, abajur e sombras do avatar.',
+    defaultInteractionMode: 'walk',
+    supportsEditMode: false,
   },
   {
     id: 'avatar',

@@ -30,6 +30,7 @@ import { StudioEnvironmentController } from '@presentation/controllers/StudioEnv
 import { StudioWorkspaceController } from '@presentation/controllers/StudioWorkspaceController';
 import { AppShellView } from '@presentation/views/AppShellView';
 import { StudioEnvironmentView } from '@presentation/views/StudioEnvironmentView';
+import { StudioLightingPanelView } from '@presentation/views/StudioLightingPanelView';
 import { StudioObjectsPanelView } from '@presentation/views/StudioObjectsPanelView';
 import { StudioWorkspaceView } from '@presentation/views/StudioWorkspaceView';
 
@@ -84,6 +85,12 @@ export async function bootstrapApp(explicitMode?: AppModeType): Promise<void> {
     if (objectsPort) {
       const objectsPanelView = new StudioObjectsPanelView(document);
       objectsPanelView.bind(objectsPort);
+    }
+
+    const lightingPort = sceneRuntime.getLightingPort();
+    if (lightingPort) {
+      const lightingPanelView = new StudioLightingPanelView(document);
+      lightingPanelView.bind(lightingPort);
     }
   }
 

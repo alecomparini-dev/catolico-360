@@ -5,6 +5,7 @@ import { CubemapTextureCache } from '../panorama/CubemapTextureCache';
 import { FloorVertexEditor } from '../floor/FloorVertexEditor';
 import { ReflectionVertexEditor } from '../mirror/ReflectionVertexEditor';
 import { SceneObjectRuntimeManager } from '../occluder/SceneObjectRuntimeManager';
+import { SceneLightingManager } from '../lighting/SceneLightingManager';
 import {
 	buildReflectionShapeGeometry,
 	computeReflectionPlaneProjection,
@@ -310,6 +311,7 @@ export function startLegacyScene( options = {} ) {
 
 			// Estado dos blocos 3D de oclusão (objetos à frente do avatar)
 			let sceneObjectManager = null;
+			let lightingManager = null;
 			let occluderCreateType = 'floor'; // kept for legacy references
 			let pendingOccluderPoints = [];
 			let occluderBlocks = [];
@@ -463,22 +465,11 @@ export function startLegacyScene( options = {} ) {
 
 			function setupLights() {
 
-				const hemiLight = new THREE.HemisphereLight( 0xffffff, 0x8d6e53, 1.5 );
-				hemiLight.position.set( 0, 300, 0 );
-				scene.add( hemiLight );
-
-				const dirLight = new THREE.DirectionalLight( 0xffffff, 1.6 );
-				dirLight.position.set( 200, 500, 250 );
-				dirLight.castShadow = true;
-				dirLight.shadow.mapSize.set( 1024, 1024 );
-				dirLight.shadow.camera.top = 600;
-				dirLight.shadow.camera.bottom = - 600;
-				dirLight.shadow.camera.left = - 600;
-				dirLight.shadow.camera.right = 600;
-				dirLight.shadow.camera.near = 10;
-				dirLight.shadow.camera.far = 1400;
-				dirLight.shadow.bias = - 0.0005;
-				scene.add( dirLight );
+				lightingManager = new SceneLightingManager( {
+					scene,
+					isStudio: Boolean( visualization.showStudioMenu ),
+					getShadowMaterial: () => ( floorShadowMesh ? floorShadowMesh.material : null ),
+				} );
 
 			}
 
@@ -565,6 +556,11 @@ export function startLegacyScene( options = {} ) {
 
 				activeEnvironmentConfig = env;
 				createPanoramaSphere( env.panorama, cacheBuster );
+				if ( lightingManager ) {
+
+					lightingManager.applyConfig( env.lighting );
+
+				}
 
 				// Camera (resolve from default spawn orientation, falling back to camera.initialPosition)
 				const initialPose = resolveInitialCameraPose( env );
@@ -764,6 +760,7 @@ export function startLegacyScene( options = {} ) {
 					camera: {
 						...base.camera,
 					},
+					lighting: lightingManager ? lightingManager.serializeConfig() : base.lighting,
 					floor: {
 						y: roundCoord( floorY, 3 ),
 						polygons: serializedPolygons,
@@ -3239,6 +3236,7 @@ export function startLegacyScene( options = {} ) {
 					hideCandidate( pendingMirrorOutline );
 					if ( floorVertexEditor && floorVertexEditor.getRootGroup ) hideCandidate( floorVertexEditor.getRootGroup() );
 					if ( reflectionVertexEditor && reflectionVertexEditor.getRootGroup ) hideCandidate( reflectionVertexEditor.getRootGroup() );
+					if ( lightingManager && lightingManager.getHelpersGroup ) hideCandidate( lightingManager.getHelpersGroup() );
 					for ( let r = 0; r < reflectionRuntimes.length; r ++ ) {
 
 						hideCandidate( reflectionRuntimes[ r ].outline );
@@ -5373,6 +5371,11 @@ export function startLegacyScene( options = {} ) {
 				getObjectsPort() {
 
 					return sceneObjectManager;
+
+				},
+				getLightingPort() {
+
+					return lightingManager;
 
 				},
 			};

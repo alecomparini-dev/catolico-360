@@ -17,6 +17,7 @@ const VALID_SECTION_IDS: ReadonlySet<string> = new Set<StudioSectionId>([
   'floor',
   'objects',
   'reflections',
+  'lighting',
   'avatar',
 ]);
 
