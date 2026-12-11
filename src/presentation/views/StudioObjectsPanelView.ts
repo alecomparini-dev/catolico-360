@@ -368,6 +368,11 @@ export class StudioObjectsPanelView {
         interactionKind: kind || 'generic',
       });
     });
+    $<HTMLInputElement>('toggle-inter-subtle-highlight')?.addEventListener('change', (e) => {
+      this.activeInteractivePort?.setShowSubtleHighlight(
+        (e.target as HTMLInputElement).checked,
+      );
+    });
   }
 
   dispose(): void {
@@ -395,6 +400,18 @@ export class StudioObjectsPanelView {
     const selectedTitleEl = $('obj-selected-title');
     if (selectedTitleEl) {
       selectedTitleEl.textContent = isInteractive ? 'Interação Selecionada' : 'Objeto Selecionado';
+    }
+
+    const interHighlightRow = $('inter-highlight-toggle-row');
+    if (interHighlightRow) {
+      interHighlightRow.hidden = !isInteractive;
+    }
+    if (isInteractive) {
+      const interHighlightCheck = $<HTMLInputElement>('toggle-inter-subtle-highlight');
+      if (interHighlightCheck) {
+        interHighlightCheck.checked =
+          (snap as StudioInteractiveObjectsSnapshot).showSubtleHighlight !== false;
+      }
     }
 
     // Status message

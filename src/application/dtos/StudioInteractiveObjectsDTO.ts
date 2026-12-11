@@ -11,6 +11,7 @@ export interface InteractiveObjectPatch extends SceneObjectPatch {
 export interface StudioInteractiveObjectsSnapshot
   extends Omit<StudioObjectsSnapshot, 'objects'> {
   readonly objects: readonly InteractiveObjectConfig[];
+  readonly showSubtleHighlight: boolean;
 }
 
 export interface IStudioInteractiveObjectsPort
@@ -18,4 +19,5 @@ export interface IStudioInteractiveObjectsPort
   getStateSnapshot(): StudioInteractiveObjectsSnapshot;
   subscribe(listener: (snapshot: StudioInteractiveObjectsSnapshot) => void): () => void;
   updateSelectedInteraction(patch: InteractiveObjectPatch, recordHistory?: boolean): void;
+  setShowSubtleHighlight(enabled: boolean): void;
 }

@@ -36,6 +36,7 @@ export interface EnvironmentConfig {
   readonly mirrors: readonly MirrorConfig[];
   readonly occluders: readonly OccluderBlockConfig[];
   readonly interactions?: readonly InteractiveObjectConfig[];
+  readonly showInteractionHighlights?: boolean;
   readonly avatarCalibration: AvatarCalibration;
   readonly spawnPoints: readonly SpawnPoint[];
 }
@@ -94,6 +95,13 @@ export function validateEnvironmentConfig(
 
   if (candidate.interactions !== undefined && !Array.isArray(candidate.interactions)) {
     return err(new InvalidEnvironmentError('Campo "interactions" deve ser uma lista.'));
+  }
+
+  if (
+    candidate.showInteractionHighlights !== undefined &&
+    typeof candidate.showInteractionHighlights !== 'boolean'
+  ) {
+    return err(new InvalidEnvironmentError('Campo "showInteractionHighlights" deve ser booleano.'));
   }
 
   if (!Array.isArray(candidate.spawnPoints) || candidate.spawnPoints.length === 0) {

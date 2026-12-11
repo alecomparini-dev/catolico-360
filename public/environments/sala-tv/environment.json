@@ -646,11 +646,11 @@
       "label": "Ponto Inicial",
       "avatar": {
         "position": {
-          "x": 75.544,
+          "x": 202.614,
           "y": -150,
-          "z": 91.39
+          "z": 354.882
         },
-        "yawDeg": -207.64
+        "yawDeg": -304.45
       },
       "camera": {
         "yawDeg": 0,
@@ -728,6 +728,76 @@
       "interactionKind": "generic",
       "approachRadius": 55,
       "enabled": true
+    },
+    {
+      "id": "object-2",
+      "name": "Silhueta 2",
+      "type": "object",
+      "occlude": false,
+      "collide": false,
+      "clearanceScale": 1,
+      "visible": true,
+      "locked": false,
+      "transform": {
+        "position": {
+          "x": 129.353,
+          "y": -147.052,
+          "z": -94.156
+        },
+        "rotation": {
+          "yaw": -0.8,
+          "pitch": -0.9,
+          "roll": -0.6
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        },
+        "pivot": "front"
+      },
+      "geometry": {
+        "kind": "silhouette",
+        "anchorMode": "single-point",
+        "anchorA": {
+          "x": 139.69,
+          "y": -150,
+          "z": -102.42
+        },
+        "dirs": [
+          {
+            "x": 0.7331492295196926,
+            "y": -0.11143869837185222,
+            "z": -0.6708752669161895
+          },
+          {
+            "x": 0.7635566320611565,
+            "y": -0.109763748784103,
+            "z": -0.63634360929319
+          },
+          {
+            "x": 0.7584615735228328,
+            "y": -0.1755353706294875,
+            "z": -0.6276331533206616
+          },
+          {
+            "x": 0.7302920937983515,
+            "y": -0.17389618681257102,
+            "z": -0.6606311935926638
+          }
+        ],
+        "holes": [],
+        "distance": 173,
+        "thickness": 14,
+        "extrudeMode": "back",
+        "lockToPhoto": false,
+        "yawDeg": 9,
+        "pitchDeg": -9
+      },
+      "interactionKind": "generic",
+      "approachRadius": 25,
+      "enabled": true
     }
-  ]
+  ],
+  "showInteractionHighlights": false
 }

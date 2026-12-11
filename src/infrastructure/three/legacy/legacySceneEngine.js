@@ -606,6 +606,7 @@ export function startLegacyScene( options = {} ) {
 				targetArrivalFaceYaw = null;
 				if ( interactiveObjectManager ) {
 
+					interactiveObjectManager.setShowSubtleHighlight( env.showInteractionHighlights !== false );
 					interactiveObjectManager.loadFromConfigs( Array.isArray( env.interactions ) ? env.interactions : [] );
 
 				}
@@ -786,6 +787,9 @@ export function startLegacyScene( options = {} ) {
 					mirrors: serializedMirrors,
 					occluders: serializedOccluders,
 					interactions: serializedInteractions,
+					showInteractionHighlights: interactiveObjectManager
+						? interactiveObjectManager.getShowSubtleHighlight()
+						: true,
 					avatarCalibration: {
 						height: avatarHeight,
 						perspectiveCompPct: avatarPerspectiveCompPct,

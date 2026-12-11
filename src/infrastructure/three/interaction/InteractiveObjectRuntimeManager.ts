@@ -70,7 +70,7 @@ const INTERACTIVE_VISUAL_THEME: SceneObjectVisualTheme = {
   pendingColor: 0x10b981,
 };
 
-const OUTLINE_COLOR_PROXIMITY = 0x6ee7b7;
+const OUTLINE_COLOR_PROXIMITY = 0xe0f2fe;
 const OUTLINE_COLOR_HOVER = 0xe0f2fe;
 
 export class InteractiveObjectRuntimeManager implements IStudioInteractiveObjectsPort {
@@ -93,6 +93,7 @@ export class InteractiveObjectRuntimeManager implements IStudioInteractiveObject
   private arrivedObjectId: string | null = null;
   private proximityIntensityById = new Map<string, number>();
   private pulseElapsed = 0;
+  private showSubtleHighlight = true;
   private active = false;
 
   constructor(deps: InteractiveObjectRuntimeManagerDeps) {
@@ -295,7 +296,7 @@ export class InteractiveObjectRuntimeManager implements IStudioInteractiveObject
   ): void {
     this.objectManager.onFrameUpdate();
 
-    const showRuntimeOutlines = isWalkMode && !this.active;
+    const showRuntimeOutlines = isWalkMode && !this.active && this.showSubtleHighlight;
     this.outlineGroup.visible = showRuntimeOutlines;
 
     if (!showRuntimeOutlines || this.outlineEntries.length === 0) {
@@ -407,7 +408,22 @@ export class InteractiveObjectRuntimeManager implements IStudioInteractiveObject
     return {
       ...base,
       objects,
+      showSubtleHighlight: this.showSubtleHighlight,
     };
+  }
+
+  getShowSubtleHighlight(): boolean {
+    return this.showSubtleHighlight;
+  }
+
+  setShowSubtleHighlight(enabled: boolean): void {
+    const next = Boolean(enabled);
+    if (this.showSubtleHighlight === next) return;
+    this.showSubtleHighlight = next;
+    if (!next) {
+      this.outlineGroup.visible = false;
+    }
+    this.emitState();
   }
 
   subscribe(listener: (snapshot: StudioInteractiveObjectsSnapshot) => void): () => void {
