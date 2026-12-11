@@ -14,9 +14,9 @@
     "maxFov": 90,
     "minPolarAngleDeg": 45,
     "initialPosition": {
-      "x": 1,
-      "y": 0.6,
-      "z": -1.2
+      "x": 0.2677,
+      "y": 0.5104,
+      "z": 1.5709
     },
     "initialTarget": {
       "x": 0,
@@ -297,8 +297,8 @@
       "id": "reflection-1",
       "name": "Tv",
       "enabled": true,
-      "distance": 180,
-      "yawDeg": -5,
+      "distance": 145,
+      "yawDeg": -21,
       "opacity": 0.1,
       "dirs": [
         {
@@ -646,15 +646,15 @@
       "label": "Ponto Inicial",
       "avatar": {
         "position": {
-          "x": 202.614,
+          "x": 142.314,
           "y": -150,
-          "z": 354.882
+          "z": 21.045
         },
-        "yawDeg": -304.45
+        "yawDeg": -309.74
       },
       "camera": {
-        "yawDeg": 0,
-        "pitchDeg": -10,
+        "yawDeg": -9.67,
+        "pitchDeg": -17.76,
         "fov": 80
       }
     }
