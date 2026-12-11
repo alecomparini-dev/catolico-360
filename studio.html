@@ -504,6 +504,185 @@
 						</div>
 					</section>
 
+					<!-- SEÇÃO: ILUMINAÇÃO -->
+					<section class="studio-section-panel" data-studio-section-panel="lighting" hidden>
+						<div class="panel-group">
+							<h3 class="section-title">Cenários Rápidos</h3>
+							<div class="lighting-preset-grid" role="group" aria-label="Presets de iluminação">
+								<button class="panel-btn lighting-preset-btn" type="button" data-lighting-preset="sunlight" aria-pressed="false" title="Luz solar direta com céu claro e sombras nítidas">☀️ Luz do Sol</button>
+								<button class="panel-btn lighting-preset-btn" type="button" data-lighting-preset="indoor" aria-pressed="false" title="Iluminação residencial equilibrada com luz de teto">🏠 Luz Interna</button>
+								<button class="panel-btn lighting-preset-btn" type="button" data-lighting-preset="lamp" aria-pressed="false" title="Ambiente aconchegante iluminado por abajur quente">🛋️ Abajur</button>
+								<button class="panel-btn lighting-preset-btn" type="button" data-lighting-preset="church" aria-pressed="false" title="Luz suave de vitrais com brilho quente de velas">🕯️ Igreja / Velas</button>
+								<button class="panel-btn lighting-preset-btn" type="button" data-lighting-preset="overcast" aria-pressed="false" title="Claridade difusa sem contraste forte">☁️ Dia Nublado</button>
+								<button class="panel-btn lighting-preset-btn" type="button" data-lighting-preset="night" aria-pressed="false" title="Iluminação noturna fria e discreta">🌙 Noite / Luar</button>
+							</div>
+							<div class="control-row checkbox-row" style="margin-top:8px;">
+								<label for="lighting-helpers-toggle">
+									<input id="lighting-helpers-toggle" type="checkbox">
+									<span>Mostrar posição das luzes na cena</span>
+								</label>
+							</div>
+						</div>
+
+						<div class="panel-group">
+							<h3 class="section-title">Luz Principal (Sol / Janela)</h3>
+							<div class="lighting-inline-bar">
+								<label class="obj-check-pill" for="lighting-dir-enabled">
+									<input id="lighting-dir-enabled" type="checkbox" checked>
+									<span>Ativa</span>
+								</label>
+								<label class="lighting-color-pill" for="lighting-dir-color">
+									<span>Cor</span>
+									<input id="lighting-dir-color" type="color" value="#ffffff">
+								</label>
+							</div>
+
+							<div class="control-row">
+								<label for="lighting-dir-intensity">
+									<span>Intensidade</span>
+									<strong id="lighting-dir-intensity-value">1.60</strong>
+								</label>
+								<input id="lighting-dir-intensity" type="range" min="0" max="4" step="0.05" value="1.6">
+							</div>
+
+							<div class="control-row">
+								<label for="lighting-dir-azimuth">
+									<span>Direção Horizontal (Azimute)</span>
+									<strong id="lighting-dir-azimuth-value">39°</strong>
+								</label>
+								<input id="lighting-dir-azimuth" type="range" min="0" max="360" step="1" value="39">
+							</div>
+
+							<div class="control-row">
+								<label for="lighting-dir-elevation">
+									<span>Altura do Sol (Elevação)</span>
+									<strong id="lighting-dir-elevation-value">57°</strong>
+								</label>
+								<input id="lighting-dir-elevation" type="range" min="5" max="89" step="1" value="57">
+							</div>
+
+							<div class="control-row">
+								<label for="lighting-shadow-opacity">
+									<span>Opacidade da Sombra</span>
+									<strong id="lighting-shadow-opacity-value">40%</strong>
+								</label>
+								<input id="lighting-shadow-opacity" type="range" min="0" max="100" step="2" value="40">
+							</div>
+						</div>
+
+						<div class="panel-group">
+							<h3 class="section-title">Luz Ambiente (Céu &amp; Chão)</h3>
+							<div class="lighting-color-row">
+								<label class="lighting-color-pill" for="lighting-hemi-sky">
+									<span>Céu / Teto</span>
+									<input id="lighting-hemi-sky" type="color" value="#ffffff">
+								</label>
+								<label class="lighting-color-pill" for="lighting-hemi-ground">
+									<span>Chão / Rebate</span>
+									<input id="lighting-hemi-ground" type="color" value="#8d6e53">
+								</label>
+							</div>
+							<div class="control-row">
+								<label for="lighting-hemi-intensity">
+									<span>Intensidade Ambiente</span>
+									<strong id="lighting-hemi-intensity-value">1.50</strong>
+								</label>
+								<input id="lighting-hemi-intensity" type="range" min="0" max="3" step="0.05" value="1.5">
+							</div>
+						</div>
+
+						<div class="panel-group">
+							<h3 class="section-title">Pontos de Luz (Abajur / Luminária)</h3>
+							<div class="button-row">
+								<button class="panel-btn" type="button" data-lighting-add-point="lamp">+ Abajur</button>
+								<button class="panel-btn" type="button" data-lighting-add-point="ceiling">+ Teto</button>
+								<button class="panel-btn" type="button" data-lighting-add-point="candle">+ Vela</button>
+							</div>
+
+							<div class="control-row">
+								<label for="lighting-point-select">
+									<span>Luz selecionada</span>
+								</label>
+								<div class="button-row" style="align-items:center;margin-top:0;">
+									<select id="lighting-point-select" class="studio-select" style="flex:1;" disabled>
+										<option value="">Nenhum ponto de luz</option>
+									</select>
+									<button id="lighting-point-remove-btn" class="panel-btn panel-btn-warn" type="button" disabled style="flex:0 0 auto;">Remover</button>
+								</div>
+							</div>
+
+							<p id="lighting-point-empty-hint" class="panel-hint">Adicione um abajur, luz de teto ou vela acima para criar iluminação localizada na cena.</p>
+
+							<div id="lighting-point-inspector" hidden>
+								<div class="control-row">
+									<input id="lighting-point-name" class="studio-input" type="text" placeholder="Nome da luz">
+								</div>
+
+								<div class="lighting-inline-bar">
+									<label class="obj-check-pill" for="lighting-point-enabled">
+										<input id="lighting-point-enabled" type="checkbox" checked>
+										<span>Ligada</span>
+									</label>
+									<label class="obj-check-pill" for="lighting-point-shadow">
+										<input id="lighting-point-shadow" type="checkbox">
+										<span>Sombra</span>
+									</label>
+									<label class="lighting-color-pill" for="lighting-point-color">
+										<span>Cor</span>
+										<input id="lighting-point-color" type="color" value="#ff9d42">
+									</label>
+								</div>
+
+								<div class="control-row">
+									<label for="lighting-point-intensity">
+										<span>Intensidade</span>
+										<strong id="lighting-point-intensity-value">3.00</strong>
+									</label>
+									<input id="lighting-point-intensity" type="range" min="0" max="8" step="0.1" value="3">
+								</div>
+
+								<div class="control-row">
+									<label for="lighting-point-distance">
+										<span>Alcance da Luz</span>
+										<strong id="lighting-point-distance-value">440</strong>
+									</label>
+									<input id="lighting-point-distance" type="range" min="100" max="1200" step="10" value="440">
+								</div>
+
+								<div class="control-row">
+									<label for="lighting-point-pos-x">
+										<span>Posição X (Esquerda / Direita)</span>
+										<strong id="lighting-point-pos-x-value">110</strong>
+									</label>
+									<input id="lighting-point-pos-x" type="range" min="-450" max="450" step="5" value="110">
+								</div>
+
+								<div class="control-row">
+									<label for="lighting-point-pos-y">
+										<span>Posição Y (Altura)</span>
+										<strong id="lighting-point-pos-y-value">-30</strong>
+									</label>
+									<input id="lighting-point-pos-y" type="range" min="-140" max="300" step="5" value="-30">
+								</div>
+
+								<div class="control-row">
+									<label for="lighting-point-pos-z">
+										<span>Posição Z (Frente / Fundo)</span>
+										<strong id="lighting-point-pos-z-value">120</strong>
+									</label>
+									<input id="lighting-point-pos-z" type="range" min="-450" max="450" step="5" value="120">
+								</div>
+							</div>
+						</div>
+
+						<div class="panel-group">
+							<div class="button-row">
+								<button id="lighting-reset-btn" class="panel-btn" type="button">Restaurar Iluminação Padrão</button>
+							</div>
+							<p class="panel-hint">Clique em <strong>Salvar</strong> na barra lateral para gravar a iluminação deste ambiente.</p>
+						</div>
+					</section>
+
 					<!-- SEÇÃO: AVATAR & CÂMERA -->
 					<section class="studio-section-panel" data-studio-section-panel="avatar" hidden>
 						<div class="panel-group">
@@ -647,6 +826,21 @@
 							<path d="m8 15 8-8"/>
 						</svg>
 						<span>Reflexos</span>
+					</button>
+
+					<button class="rail-btn" type="button" role="tab" aria-selected="false" data-studio-section-btn="lighting" title="Luz do sol, interna, abajur e sombras">
+						<svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<circle cx="12" cy="12" r="4"/>
+							<path d="M12 2v2"/>
+							<path d="M12 20v2"/>
+							<path d="m4.93 4.93 1.41 1.41"/>
+							<path d="m17.66 17.66 1.41 1.41"/>
+							<path d="M2 12h2"/>
+							<path d="M20 12h2"/>
+							<path d="m6.34 17.66-1.41 1.41"/>
+							<path d="m19.07 4.93-1.41 1.41"/>
+						</svg>
+						<span>Luz</span>
 					</button>
 
 					<button class="rail-btn" type="button" role="tab" aria-selected="false" data-studio-section-btn="avatar" title="Avatar e Câmera">

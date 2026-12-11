@@ -1,4 +1,5 @@
 import type { AppSessionConfigDTO } from '@application/dtos/AppSessionConfigDTO';
+import type { IStudioLightingPort } from '@application/dtos/StudioLightingDTO';
 import type { IStudioObjectsPort } from '@application/dtos/StudioObjectsDTO';
 import type { EnvironmentConfig, PanoramaConfig } from '@domain/entities/Environment';
 import type { SpawnCameraOrientation } from '@domain/value-objects/SpawnPoint';
@@ -24,4 +25,5 @@ export interface IStudioScenePort extends ISceneRuntimePort, IStudioInteractionP
   captureEnvironmentSnapshot(base: EnvironmentConfig): EnvironmentConfig;
   captureCameraOrientation(): SpawnCameraOrientation;
   getObjectsPort?(): IStudioObjectsPort | null;
+  getLightingPort?(): IStudioLightingPort | null;
 }

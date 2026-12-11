@@ -1,3 +1,4 @@
+import type { IStudioLightingPort } from '@application/dtos/StudioLightingDTO';
 import type { IStudioObjectsPort } from '@application/dtos/StudioObjectsDTO';
 import type { EnvironmentConfig, PanoramaConfig } from '@domain/entities/Environment';
 import type { VisualizationPolicy } from '@domain/value-objects/AppMode';
@@ -16,6 +17,7 @@ export interface LegacySceneHandle {
   captureCameraOrientation(): SpawnCameraOrientation;
   setInteractionMode(mode: StudioInteractionMode): void;
   getObjectsPort(): IStudioObjectsPort | null;
+  getLightingPort(): IStudioLightingPort | null;
 }
 
 export function startLegacyScene(options?: LegacySceneOptions): LegacySceneHandle;
