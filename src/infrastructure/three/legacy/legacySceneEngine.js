@@ -5,6 +5,7 @@ import { CubemapTextureCache } from '../panorama/CubemapTextureCache';
 import { FloorVertexEditor } from '../floor/FloorVertexEditor';
 import { ReflectionVertexEditor } from '../mirror/ReflectionVertexEditor';
 import { SceneObjectRuntimeManager } from '../occluder/SceneObjectRuntimeManager';
+import { InteractiveObjectRuntimeManager } from '../interaction/InteractiveObjectRuntimeManager';
 import { SceneLightingManager } from '../lighting/SceneLightingManager';
 import {
 	buildReflectionShapeGeometry,
@@ -17,6 +18,7 @@ import {
 	orientationFromCameraPose,
 	resolveInitialCameraPose,
 } from '@domain/services/CameraOrientationService';
+import { computeFacingYawRad } from '@domain/services/InteractiveObjectApproachService';
 import {
 	buildNavMeshFromGeometryData,
 	findEdgeSlideTarget,
@@ -311,6 +313,9 @@ export function startLegacyScene( options = {} ) {
 
 			// Estado dos blocos 3D de oclusão (objetos à frente do avatar)
 			let sceneObjectManager = null;
+			let interactiveObjectManager = null;
+			let pendingInteractionTarget = null;
+			let targetArrivalFaceYaw = null;
 			let lightingManager = null;
 			let occluderCreateType = 'floor'; // kept for legacy references
 			let pendingOccluderPoints = [];
@@ -596,6 +601,15 @@ export function startLegacyScene( options = {} ) {
 
 				}
 
+				// Interactive Objects
+				pendingInteractionTarget = null;
+				targetArrivalFaceYaw = null;
+				if ( interactiveObjectManager ) {
+
+					interactiveObjectManager.loadFromConfigs( Array.isArray( env.interactions ) ? env.interactions : [] );
+
+				}
+
 				// Reflexos (mirrors)
 				pendingMirrorDirs = [];
 				reflections = [];
@@ -726,6 +740,10 @@ export function startLegacyScene( options = {} ) {
 					? sceneObjectManager.serializeConfigs()
 					: [];
 
+				const serializedInteractions = interactiveObjectManager
+					? interactiveObjectManager.serializeConfigs()
+					: [];
+
 				const baseSpawnPoints = base && Array.isArray( base.spawnPoints ) && base.spawnPoints.length > 0
 					? base.spawnPoints
 					: [ {
@@ -767,6 +785,7 @@ export function startLegacyScene( options = {} ) {
 					},
 					mirrors: serializedMirrors,
 					occluders: serializedOccluders,
+					interactions: serializedInteractions,
 					avatarCalibration: {
 						height: avatarHeight,
 						perspectiveCompPct: avatarPerspectiveCompPct,
@@ -1571,6 +1590,17 @@ export function startLegacyScene( options = {} ) {
 
 				}
 
+				if ( interactiveObjectManager ) {
+
+					const interObstacles = interactiveObjectManager.getObstaclesForPathfinding( avatarMinY, avatarMaxY );
+					for ( const obs of interObstacles ) {
+
+						obstacles.push( obs );
+
+					}
+
+				}
+
 				return obstacles;
 
 			}
@@ -2139,6 +2169,18 @@ export function startLegacyScene( options = {} ) {
 
 				}
 
+				if ( interactiveObjectManager ) {
+
+					const interactionEditorActive = Boolean( visualization.showStudioMenu && interactionMode === 'interaction' );
+					interactiveObjectManager.setActive( interactionEditorActive );
+					if ( interactionMode !== 'walk' ) {
+
+						interactiveObjectManager.setHoveredObjectId( null );
+
+					}
+
+				}
+
 				if ( ui.modeOccluderBtn ) {
 
 					ui.modeOccluderBtn.classList.toggle( 'is-active', interactionMode === 'occluder' );
@@ -2182,7 +2224,7 @@ export function startLegacyScene( options = {} ) {
 				pendingOccluderMarkersGroup = new THREE.Group();
 				scene.add( pendingOccluderMarkersGroup );
 
-				sceneObjectManager = new SceneObjectRuntimeManager( {
+				const sharedObjectDeps = {
 					scene,
 					camera,
 					controls,
@@ -2206,7 +2248,10 @@ export function startLegacyScene( options = {} ) {
 						if ( controls ) controls.enabled = enabled;
 
 					},
-				} );
+				};
+
+				sceneObjectManager = new SceneObjectRuntimeManager( sharedObjectDeps );
+				interactiveObjectManager = new InteractiveObjectRuntimeManager( sharedObjectDeps );
 
 				if ( visualization.showStudioMenu ) {
 
@@ -2215,6 +2260,7 @@ export function startLegacyScene( options = {} ) {
 					if ( minimapCard && minimapCanvas ) {
 
 						sceneObjectManager.attachMinimap( minimapCard, minimapCanvas );
+						interactiveObjectManager.attachMinimap( minimapCard, minimapCanvas );
 
 					}
 
@@ -3503,9 +3549,122 @@ export function startLegacyScene( options = {} ) {
 
 					}
 
+				} else if ( interactionMode === 'interaction' ) {
+
+					if ( interactiveObjectManager ) {
+
+						interactiveObjectManager.handleCanvasClick( coord );
+
+					}
+
 				} else if ( interactionMode === 'walk' ) {
 
 					if ( floorPolygons.length === 0 || ! floorNavMesh ) return;
+
+					// 1. Check if the user clicked an Interactive Object first
+					if ( interactiveObjectManager ) {
+
+						const pickedInteraction = interactiveObjectManager.pickInteractiveObject( raycaster );
+						if ( pickedInteraction ) {
+
+							const avatarPos2D = { x: avatarRoot.position.x, z: avatarRoot.position.z };
+							const targetPoint3D = new THREE.Vector3(
+								pickedInteraction.center.x,
+								floorNavMesh.floorY,
+								pickedInteraction.center.z
+							);
+							const midPos = avatarRoot.position.clone().lerp( targetPoint3D, 0.5 );
+							const avatarEffHeight = getAvatarEffectiveHeight( midPos );
+							const avatarRadius = Math.max(
+								getAvatarEffectiveRadius( avatarRoot.position ),
+								getAvatarEffectiveRadius( midPos )
+							);
+							const obstacleClearance = avatarRadius * 1.35;
+							const obstacles = getOccluderObstaclesForPathfinding( floorNavMesh.floorY, avatarEffHeight, avatarRadius );
+							const camRef = controls ? controls.target : ( camera ? camera.position : null );
+							const camRadius = camRef ? CAMERA_OBSTACLE_RADIUS + getCameraPassClearance( avatarRadius ) : 0;
+
+							const resolved = interactiveObjectManager.resolveApproachDestination(
+								pickedInteraction,
+								avatarPos2D,
+								floorNavMesh,
+								obstacles,
+								obstacleClearance,
+								camRef ? { x: camRef.x, z: camRef.z } : undefined,
+								camRadius
+							);
+
+							if ( resolved ) {
+
+								const faceYawRad = computeFacingYawRad( resolved.destination, resolved.faceTarget );
+								interactiveObjectManager.setActiveTargetObjectId( pickedInteraction.config.id );
+
+								if ( resolved.alreadyInRange ) {
+
+									clearWalkNavigation();
+									pendingInteractionTarget = null;
+									targetArrivalFaceYaw = faceYawRad;
+									interactiveObjectManager.emitArrivalEvent( pickedInteraction, {
+										x: avatarRoot.position.x,
+										y: avatarRoot.position.y,
+										z: avatarRoot.position.z,
+									} );
+									return;
+
+								}
+
+								const destVec = new THREE.Vector3(
+									resolved.destination.x,
+									floorNavMesh.floorY,
+									resolved.destination.z
+								);
+								const path = findNavPath(
+									floorNavMesh,
+									avatarRoot.position,
+									destVec,
+									{
+										goalFaceIndex: - 1,
+										cornerInset: Math.max( 18.0, avatarRadius * 0.85 ),
+										turnRadius: 48.0,
+										obstacles,
+										obstacleClearance,
+									}
+								);
+
+								if ( path && path.length > 0 ) {
+
+									targetArrivalFaceYaw = null;
+									pendingInteractionTarget = { picked: pickedInteraction, faceYawRad };
+									walkPath = path.map( ( p ) => {
+
+										const v = new THREE.Vector3( p.x, p.y, p.z );
+										v.isCurve = Boolean( p.isCurve );
+										return v;
+
+									} );
+									walkTarget = walkPath[ walkPath.length - 1 ].clone();
+									walkTargetRing.position.copy( walkTarget );
+									walkTargetRing.position.y += 1.5;
+									walkTargetRing.visible = true;
+									updateWalkPathVisual();
+									return;
+
+								}
+
+							}
+
+						}
+
+					}
+
+					// Regular floor click cancels any pending interaction target
+					pendingInteractionTarget = null;
+					targetArrivalFaceYaw = null;
+					if ( interactiveObjectManager ) {
+
+						interactiveObjectManager.setActiveTargetObjectId( null );
+
+					}
 
 					const wasVisible = floorMesh.visible;
 					floorMesh.visible = true;
@@ -4525,6 +4684,13 @@ export function startLegacyScene( options = {} ) {
 
 					}
 
+					if ( interactiveObjectManager && interactiveObjectManager.handlePointerDown( event ) ) {
+
+						event.stopImmediatePropagation();
+						return;
+
+					}
+
 					const coord = getNormalizedCoords( event );
 					pointerDownCoord.set( coord.x, coord.y );
 
@@ -4549,6 +4715,25 @@ export function startLegacyScene( options = {} ) {
 					if ( sceneObjectManager && sceneObjectManager.handlePointerMove( event ) ) {
 
 						event.stopImmediatePropagation();
+						return;
+
+					}
+
+					if ( interactiveObjectManager && interactiveObjectManager.handlePointerMove( event ) ) {
+
+						event.stopImmediatePropagation();
+						return;
+
+					}
+
+					// Desktop hover highlight & pointer cursor for Interactive Objects in walk mode
+					if ( interactiveObjectManager && interactionMode === 'walk' && event.pointerType !== 'touch' ) {
+
+						const hoverCoord = getNormalizedCoords( event );
+						raycaster.setFromCamera( hoverCoord, camera );
+						const hoveredObj = interactiveObjectManager.pickInteractiveObject( raycaster );
+						interactiveObjectManager.setHoveredObjectId( hoveredObj ? hoveredObj.config.id : null );
+						renderer.domElement.style.cursor = hoveredObj ? 'pointer' : '';
 
 					}
 
@@ -4571,6 +4756,13 @@ export function startLegacyScene( options = {} ) {
 					}
 
 					if ( sceneObjectManager && sceneObjectManager.handlePointerUp( event ) ) {
+
+						event.stopImmediatePropagation();
+						return;
+
+					}
+
+					if ( interactiveObjectManager && interactiveObjectManager.handlePointerUp( event ) ) {
 
 						event.stopImmediatePropagation();
 						return;
@@ -4604,6 +4796,12 @@ export function startLegacyScene( options = {} ) {
 
 					}
 
+					if ( interactiveObjectManager ) {
+
+						interactiveObjectManager.handlePointerCancel();
+
+					}
+
 				} );
 
 				renderer.domElement.addEventListener( 'contextmenu', ( event ) => {
@@ -4626,11 +4824,18 @@ export function startLegacyScene( options = {} ) {
 
 					}
 
+					if ( interactiveObjectManager ) {
+
+						interactiveObjectManager.handleContextMenu( event );
+
+					}
+
 				} );
 
 				renderer.domElement.addEventListener( 'wheel', ( event ) => {
 
-					if ( sceneObjectManager && sceneObjectManager.isFree3DCamera() ) return;
+					if ( ( sceneObjectManager && sceneObjectManager.isFree3DCamera() ) ||
+						( interactiveObjectManager && interactiveObjectManager.isFree3DCamera() ) ) return;
 					event.preventDefault();
 					setCameraFov( camera.fov + event.deltaY * 0.03 );
 
@@ -4656,6 +4861,12 @@ export function startLegacyScene( options = {} ) {
 					}
 
 					if ( sceneObjectManager && sceneObjectManager.handleKeyDown( event ) ) {
+
+						return;
+
+					}
+
+					if ( interactiveObjectManager && interactiveObjectManager.handleKeyDown( event ) ) {
 
 						return;
 
@@ -4743,6 +4954,13 @@ export function startLegacyScene( options = {} ) {
 
 					speedScale = inputMagnitude;
 					clearWalkNavigation();
+					pendingInteractionTarget = null;
+					targetArrivalFaceYaw = null;
+					if ( interactiveObjectManager ) {
+
+						interactiveObjectManager.setActiveTargetObjectId( null );
+
+					}
 
 					camera.getWorldDirection( cameraForward );
 					cameraForward.y = 0;
@@ -4934,9 +5152,29 @@ export function startLegacyScene( options = {} ) {
 
 					if ( walkPath.length === 0 ) {
 
+						const arrivedInteraction = pendingInteractionTarget;
+						pendingInteractionTarget = null;
 						clearWalkNavigation();
 						setAvatarAnimation( 'Idle' );
 						followAvatarWithCamera( delta );
+
+						if ( arrivedInteraction ) {
+
+							targetArrivalFaceYaw = computeFacingYawRad(
+								{ x: avatarRoot.position.x, z: avatarRoot.position.z },
+								{ x: arrivedInteraction.picked.center.x, z: arrivedInteraction.picked.center.z }
+							);
+							if ( interactiveObjectManager ) {
+
+								interactiveObjectManager.emitArrivalEvent( arrivedInteraction.picked, {
+									x: avatarRoot.position.x,
+									y: avatarRoot.position.y,
+									z: avatarRoot.position.z,
+								} );
+
+							}
+
+						}
 
 					} else {
 
@@ -4952,6 +5190,23 @@ export function startLegacyScene( options = {} ) {
 					hasMovementReference = false;
 					pendingAngleHoldTime = 0;
 					cameraAvoidSide = 0;
+					if ( targetArrivalFaceYaw !== null ) {
+
+						let diff = targetArrivalFaceYaw - avatarRoot.rotation.y;
+						while ( diff > Math.PI ) diff -= Math.PI * 2;
+						while ( diff < - Math.PI ) diff += Math.PI * 2;
+						if ( Math.abs( diff ) < 0.015 ) {
+
+							avatarRoot.rotation.y = targetArrivalFaceYaw;
+							targetArrivalFaceYaw = null;
+
+						} else {
+
+							avatarRoot.rotation.y += diff * ( 1 - Math.exp( - 10 * delta ) );
+
+						}
+
+					}
 					setAvatarAnimation( 'Idle' );
 					return;
 
@@ -5289,7 +5544,8 @@ export function startLegacyScene( options = {} ) {
 			function followAvatarWithCamera( delta ) {
 
 				if ( isCameraJoystickActive() ) return;
-				if ( sceneObjectManager && sceneObjectManager.isFree3DCamera() ) return;
+				if ( ( sceneObjectManager && sceneObjectManager.isFree3DCamera() ) ||
+					( interactiveObjectManager && interactiveObjectManager.isFree3DCamera() ) ) return;
 
 				const effectiveHeight = getAvatarEffectiveHeight();
 				followTargetPos.set(
@@ -5323,6 +5579,14 @@ export function startLegacyScene( options = {} ) {
 				if ( floorVertexEditor ) floorVertexEditor.updateHandleScales();
 				if ( reflectionVertexEditor ) reflectionVertexEditor.updateHandleScales();
 				if ( sceneObjectManager ) sceneObjectManager.onFrameUpdate();
+				if ( interactiveObjectManager ) {
+
+					const avatarPos2D = avatarRoot && avatarRoot.visible
+						? { x: avatarRoot.position.x, z: avatarRoot.position.z }
+						: null;
+					interactiveObjectManager.updateRuntimeVisuals( avatarPos2D, delta, interactionMode === 'walk' );
+
+				}
 				renderer.render( scene, camera );
 
 			}
@@ -5359,18 +5623,28 @@ export function startLegacyScene( options = {} ) {
 				},
 				setInteractionMode( mode ) {
 
-					if ( mode !== 'mark' && mode !== 'walk' && mode !== 'mirror' && mode !== 'occluder' ) {
+					if ( mode !== 'mark' && mode !== 'walk' && mode !== 'mirror' && mode !== 'occluder' && mode !== 'interaction' ) {
 
 						return;
 
 					}
 					interactionMode = mode;
+					if ( interactionMode !== 'walk' ) {
+
+						renderer.domElement.style.cursor = '';
+
+					}
 					updateUiStatus();
 
 				},
 				getObjectsPort() {
 
 					return sceneObjectManager;
+
+				},
+				getInteractionsPort() {
+
+					return interactiveObjectManager;
 
 				},
 				getLightingPort() {

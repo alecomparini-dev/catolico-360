@@ -138,12 +138,12 @@
 						</div>
 					</section>
 
-					<!-- SEÇÃO: OBJETOS 3D (OCLUSÃO & COLISÃO) -->
-					<section class="studio-section-panel" data-studio-section-panel="objects" hidden>
+					<!-- SEÇÃO: OBJETOS 3D (OCLUSÃO & COLISÃO) & INTERAÇÕES -->
+					<section class="studio-section-panel" data-studio-section-panel="objects interactions" hidden>
 						<p id="occluder-status" class="panel-status panel-status-soft">Escolha uma ferramenta abaixo para criar objetos 3D ou recortar silhuetas da foto.</p>
 
 						<div class="panel-group">
-							<h3 class="section-title">Criar Objeto 3D</h3>
+							<h3 id="obj-create-title" class="section-title">Criar Objeto 3D</h3>
 							<div class="obj-tool-grid" role="group" aria-label="Formas 3D">
 								<button class="panel-btn obj-tool-btn" type="button" data-obj-create-tool="box" title="1 clique no chão: caixa, pilastra quadrada, mesa, altar">Caixa</button>
 								<button class="panel-btn obj-tool-btn" type="button" data-obj-create-tool="cylinder" title="1 clique no chão: pilastra redonda, coluna, vaso">Cilindro</button>
@@ -195,7 +195,7 @@
 						</div>
 
 						<div class="panel-group">
-							<h3 class="section-title">Objeto Selecionado</h3>
+							<h3 id="obj-selected-title" class="section-title">Objeto Selecionado</h3>
 							<div class="control-row">
 								<label for="occluder-select">
 									<span>Lista de objetos</span>
@@ -226,6 +226,28 @@
 										<input id="obj-collide-check" type="checkbox" checked>
 										<span>Colisão</span>
 									</label>
+								</div>
+
+								<div id="obj-interaction-section" class="obj-interaction-section" hidden>
+									<div class="obj-behavior-row">
+										<label class="obj-check-pill" for="inter-enabled-check">
+											<input id="inter-enabled-check" type="checkbox" checked>
+											<span>Interação Ativa</span>
+										</label>
+									</div>
+									<div class="control-row">
+										<label for="inter-radius-slider">
+											<span>Raio de Aproximação (Suspiro)</span>
+											<span id="inter-radius-value">90 cm</span>
+										</label>
+										<input id="inter-radius-slider" type="range" min="25" max="400" step="5" value="90">
+									</div>
+									<div class="control-row">
+										<label for="inter-kind-input">
+											<span>Tipo de Interação</span>
+										</label>
+										<input id="inter-kind-input" class="studio-input" type="text" placeholder="ex: generic, tv, controle, gaveta">
+									</div>
 								</div>
 
 								<div class="control-row">
@@ -818,6 +840,16 @@
 							<path d="M12 22V12"/>
 						</svg>
 						<span>Objetos</span>
+					</button>
+
+					<button class="rail-btn" type="button" role="tab" aria-selected="false" data-studio-section-btn="interactions" title="Objetos de interação e raio de aproximação">
+						<svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/>
+							<path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/>
+							<path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/>
+							<path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
+						</svg>
+						<span>Interações</span>
 					</button>
 
 					<button class="rail-btn" type="button" role="tab" aria-selected="false" data-studio-section-btn="reflections" title="Espelhos, vidros e reflexos">

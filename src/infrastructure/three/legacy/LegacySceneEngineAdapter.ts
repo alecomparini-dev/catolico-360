@@ -1,4 +1,5 @@
 import type { AppSessionConfigDTO } from '@application/dtos/AppSessionConfigDTO';
+import type { IStudioInteractiveObjectsPort } from '@application/dtos/StudioInteractiveObjectsDTO';
 import type { IStudioLightingPort } from '@application/dtos/StudioLightingDTO';
 import type { IStudioObjectsPort } from '@application/dtos/StudioObjectsDTO';
 import type { IStudioScenePort } from '@application/ports/ISceneRuntimePort';
@@ -45,6 +46,10 @@ export class LegacySceneEngineAdapter implements IStudioScenePort {
 
   getObjectsPort(): IStudioObjectsPort | null {
     return this.handle?.getObjectsPort() ?? null;
+  }
+
+  getInteractionsPort(): IStudioInteractiveObjectsPort | null {
+    return this.handle?.getInteractionsPort() ?? null;
   }
 
   getLightingPort(): IStudioLightingPort | null {

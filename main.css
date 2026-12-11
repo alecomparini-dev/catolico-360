@@ -800,6 +800,14 @@ body[data-app-mode="viewer"] #control-panel {
 	color: #e2e8f0;
 }
 
+.obj-interaction-section {
+	margin: 10px 0;
+	padding: 10px;
+	border-radius: 8px;
+	border: 1px solid rgba(52, 211, 153, 0.35);
+	background: rgba(16, 185, 129, 0.08);
+}
+
 .obj-subsection {
 	margin-top: 10px;
 	padding-top: 10px;

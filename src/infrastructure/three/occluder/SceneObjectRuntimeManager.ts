@@ -38,6 +38,7 @@ import {
 } from '@domain/services/SceneObjectHistoryService';
 import { normalizeOccluderList } from '@domain/services/SceneObjectNormalizer';
 import type { Vector2D } from '@domain/value-objects/Vector2D';
+import type { Vector3D } from '@domain/value-objects/Vector3D';
 import { SceneObjectCameraController } from '@infrastructure/three/occluder/SceneObjectCameraController';
 import {
   applySceneObjectTransform,
@@ -61,6 +62,31 @@ interface RuntimeObjectEntry {
   cachedObstacle: NavObstacle2D | null;
 }
 
+export interface SceneObjectVisualTheme {
+  readonly defaultColor: number;
+  readonly selectedColor: number;
+  readonly wireColor: number;
+  readonly selectedWireColor: number;
+  readonly pendingColor: number;
+}
+
+export interface RuntimeObjectGeometryInfo {
+  readonly index: number;
+  readonly id: string;
+  readonly config: SceneObjectConfig;
+  readonly mesh: THREE.Mesh;
+  readonly center: Vector3D;
+  readonly footprint: Vector2D[];
+}
+
+const DEFAULT_VISUAL_THEME: SceneObjectVisualTheme = {
+  defaultColor: 0xff9f43,
+  selectedColor: 0xff7a1a,
+  wireColor: 0xffedd5,
+  selectedWireColor: 0xfef08a,
+  pendingColor: 0xff7a1a,
+};
+
 export interface SceneObjectRuntimeManagerDeps {
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
@@ -70,6 +96,7 @@ export interface SceneObjectRuntimeManagerDeps {
   readonly initialPreviewEnabled: boolean;
   readonly markerRadius: number;
   readonly closeThreshold: number;
+  readonly visualTheme?: SceneObjectVisualTheme;
   readonly getFloorY: () => number;
   readonly getFloorPolygons2D: () => readonly (readonly Vector2D[])[];
   readonly getAvatarState: () => { pos: Vector2D; yawRad: number } | null;
@@ -630,6 +657,38 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
     }));
   }
 
+  getRuntimeObjectGeometryInfos(): RuntimeObjectGeometryInfo[] {
+    const infos: RuntimeObjectGeometryInfo[] = [];
+    const box = new THREE.Box3();
+    const centerVec = new THREE.Vector3();
+
+    for (let i = 0; i < this.entries.length; i++) {
+      const entry = this.entries[i];
+      entry.mesh.updateMatrixWorld(true);
+      box.setFromObject(entry.mesh);
+      if (box.isEmpty()) {
+        centerVec.set(
+          entry.config.transform.position.x,
+          entry.config.transform.position.y,
+          entry.config.transform.position.z,
+        );
+      } else {
+        box.getCenter(centerVec);
+      }
+      const footprint = extractWorldFootprint2D(entry.mesh);
+      infos.push({
+        index: i,
+        id: entry.config.id,
+        config: entry.config,
+        mesh: entry.mesh,
+        center: { x: centerVec.x, y: centerVec.y, z: centerVec.z },
+        footprint,
+      });
+    }
+
+    return infos;
+  }
+
   getObstaclesForPathfinding(avatarMinY: number, avatarMaxY: number): NavObstacle2D[] {
     if (!this.occludersEnabled || this.entries.length === 0) return [];
     const bandKey = `${Math.round(avatarMinY)}|${Math.round(avatarMaxY)}`;
@@ -1089,6 +1148,7 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
       entry.mesh.visible = meshVisible;
       entry.wireframe.visible = this.occludersEnabled && cfg.visible && showCalibration;
 
+      const theme = this.deps.visualTheme ?? DEFAULT_VISUAL_THEME;
       if (showCalibration) {
         mat.colorWrite = true;
         mat.transparent = true;
@@ -1102,10 +1162,10 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
             : !cfg.occlude
               ? 0x38bdf8
               : isSelected
-                ? 0xff7a1a
-                : 0xff9f43,
+                ? theme.selectedColor
+                : theme.defaultColor,
         );
-        wireMat.color.setHex(isSelected ? 0xfef08a : 0xffedd5);
+        wireMat.color.setHex(isSelected ? theme.selectedWireColor : theme.wireColor);
         entry.mesh.renderOrder = 2;
       } else {
         // Production Z-Buffer Depth Mask (invisible occluder)

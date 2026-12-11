@@ -1,9 +1,10 @@
-export type StudioInteractionMode = 'mark' | 'walk' | 'mirror' | 'occluder';
+export type StudioInteractionMode = 'mark' | 'walk' | 'mirror' | 'occluder' | 'interaction';
 
 export type StudioSectionId =
   | 'environment'
   | 'floor'
   | 'objects'
+  | 'interactions'
   | 'reflections'
   | 'lighting'
   | 'avatar';
@@ -44,6 +45,15 @@ export const STUDIO_SECTIONS: readonly StudioSectionDefinition[] = [
     editActionLabel: 'Editar Objetos',
     subtitle: 'Marque móveis, pilares ou silhuetas para o avatar passar por trás.',
     defaultInteractionMode: 'occluder',
+    supportsEditMode: true,
+  },
+  {
+    id: 'interactions',
+    label: 'Interações',
+    shortLabel: 'Interações',
+    editActionLabel: 'Editar Interações',
+    subtitle: 'Crie zonas 3D interativas e defina o raio de aproximação do avatar.',
+    defaultInteractionMode: 'interaction',
     supportsEditMode: true,
   },
   {

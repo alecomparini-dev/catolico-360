@@ -27,22 +27,38 @@
   "lighting": {
     "presetId": "custom",
     "hemisphere": {
-      "skyColor": "#ffffff",
-      "groundColor": "#8d6e53",
-      "intensity": 1.5
+      "skyColor": "#fff5e4",
+      "groundColor": "#6e5c4f",
+      "intensity": 1.25
     },
     "directional": {
       "enabled": true,
-      "color": "#ffffff",
-      "intensity": 1.6,
+      "color": "#ffeed6",
+      "intensity": 0.85,
       "position": {
-        "x": 200,
-        "y": 500,
-        "z": 250
+        "x": 90,
+        "y": 460,
+        "z": 110
       },
-      "shadowOpacity": 0.4
+      "shadowOpacity": 0.18
     },
-    "pointLights": []
+    "pointLights": [
+      {
+        "id": "light-ceiling-1",
+        "name": "Luz de Teto",
+        "enabled": true,
+        "color": "#fff1d6",
+        "intensity": 1.8,
+        "position": {
+          "x": 0,
+          "y": 180,
+          "z": 60
+        },
+        "distance": 700,
+        "decay": 0,
+        "castShadow": false
+      }
+    ]
   },
   "floor": {
     "y": -150,
@@ -418,14 +434,14 @@
             "z": -0.8132114902709882
           },
           {
-            "x": -0.962526343651977,
-            "y": -0.23328593114753243,
-            "z": -0.1382776630717513
+            "x": -0.9625263436519771,
+            "y": -0.23328593114753246,
+            "z": -0.13827766307175132
           },
           {
-            "x": -0.9314569614355604,
-            "y": -0.34798918385022026,
-            "z": -0.10626126724489363
+            "x": -0.9314569614355602,
+            "y": -0.3479891838502202,
+            "z": -0.1062612672448936
           },
           {
             "x": -0.938311285410921,
@@ -529,9 +545,9 @@
             "z": -0.8214194404652061
           },
           {
-            "x": -0.6219902852105559,
-            "y": -0.07948629474812285,
-            "z": -0.778980111460431
+            "x": -0.621990285210556,
+            "y": -0.07948629474812287,
+            "z": -0.7789801114604311
           },
           {
             "x": -0.6083872965408584,
@@ -630,17 +646,88 @@
       "label": "Ponto Inicial",
       "avatar": {
         "position": {
-          "x": -55.458,
+          "x": 75.544,
           "y": -150,
-          "z": -237.865
+          "z": 91.39
         },
-        "yawDeg": 4197.97
+        "yawDeg": -207.64
       },
       "camera": {
         "yawDeg": 0,
         "pitchDeg": -10,
         "fov": 80
       }
+    }
+  ],
+  "interactions": [
+    {
+      "id": "object-1",
+      "name": "Silhueta 1",
+      "type": "object",
+      "occlude": true,
+      "collide": true,
+      "clearanceScale": 0.4,
+      "visible": true,
+      "locked": false,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        },
+        "pivot": "front"
+      },
+      "geometry": {
+        "kind": "silhouette",
+        "anchorMode": "single-point",
+        "anchorA": {
+          "x": 159.88,
+          "y": -150,
+          "z": 99.763
+        },
+        "dirs": [
+          {
+            "x": 0.9384981876571987,
+            "y": -0.2491088339529723,
+            "z": 0.23909399952893826
+          },
+          {
+            "x": 0.9627883912347206,
+            "y": 0.11451141477156877,
+            "z": 0.24479716009519414
+          },
+          {
+            "x": 0.6381542343368485,
+            "y": 0.11322374607834663,
+            "z": 0.7615376264649941
+          },
+          {
+            "x": 0.6240009631042526,
+            "y": -0.25566741656523523,
+            "z": 0.7384151746489394
+          }
+        ],
+        "holes": [],
+        "distance": 188,
+        "thickness": 14,
+        "extrudeMode": "back",
+        "lockToPhoto": true,
+        "yawDeg": 0,
+        "pitchDeg": 0
+      },
+      "interactionKind": "generic",
+      "approachRadius": 55,
+      "enabled": true
     }
   ]
 }

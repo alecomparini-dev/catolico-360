@@ -1,9 +1,14 @@
 import type {
+  IStudioInteractiveObjectsPort,
+  StudioInteractiveObjectsSnapshot,
+} from '@application/dtos/StudioInteractiveObjectsDTO';
+import type {
   IStudioObjectsPort,
   ObjectCreateTool,
   ObjectEditToolMode,
   StudioObjectsSnapshot,
 } from '@application/dtos/StudioObjectsDTO';
+import type { InteractiveObjectConfig } from '@domain/entities/InteractiveObject';
 import type {
   ObjectPivotMode,
   SceneObjectConfig,
@@ -42,14 +47,70 @@ function setInputValueIfIdle(input: HTMLInputElement | null, value: string): voi
 export class StudioObjectsPanelView {
   private readonly doc: Document;
   private unsubscribe: (() => void) | null = null;
-  private latestSnapshot: StudioObjectsSnapshot | null = null;
+  private latestSnapshot: StudioObjectsSnapshot | StudioInteractiveObjectsSnapshot | null = null;
+  private activePort: IStudioObjectsPort | null = null;
+  private activeInteractivePort: IStudioInteractiveObjectsPort | null = null;
+  private domBound = false;
 
   constructor(doc: Document = document) {
     this.doc = doc;
   }
 
   bind(port: IStudioObjectsPort): void {
+    this.setPort(port, null);
+  }
+
+  bindInteractive(port: IStudioInteractiveObjectsPort): void {
+    this.setPort(port as unknown as IStudioObjectsPort, port);
+  }
+
+  private setPort(
+    port: IStudioObjectsPort,
+    interactivePort: IStudioInteractiveObjectsPort | null,
+  ): void {
     this.unsubscribe?.();
+    this.activePort = port;
+    this.activeInteractivePort = interactivePort;
+
+    if (!this.domBound) {
+      this.domBound = true;
+      this.bindDomEvents();
+    }
+
+    if (interactivePort) {
+      this.unsubscribe = interactivePort.subscribe((snapshot) => this.render(snapshot));
+    } else {
+      this.unsubscribe = port.subscribe((snapshot) => this.render(snapshot));
+    }
+  }
+
+  private bindDomEvents(): void {
+    const port: IStudioObjectsPort = {
+      getStateSnapshot: () => this.activePort!.getStateSnapshot(),
+      subscribe: (l) => this.activePort!.subscribe(l),
+      setCreateTool: (t) => this.activePort?.setCreateTool(t),
+      setEditTool: (m) => this.activePort?.setEditTool(m),
+      toggleGizmoSpace: () => this.activePort?.toggleGizmoSpace(),
+      toggleCameraMode: () => this.activePort?.toggleCameraMode(),
+      focusTopDownCamera: () => this.activePort?.focusTopDownCamera(),
+      setMinimapVisible: (v) => this.activePort?.setMinimapVisible(v),
+      toggleMinimapVisible: () => this.activePort?.toggleMinimapVisible(),
+      setPreviewEnabled: (e) => this.activePort?.setPreviewEnabled(e),
+      setPreviewOpacity: (o) => this.activePort?.setPreviewOpacity(o),
+      setOccludersEnabled: (e) => this.activePort?.setOccludersEnabled(e),
+      selectObject: (i) => this.activePort?.selectObject(i),
+      updateSelectedObject: (p, r) => this.activePort?.updateSelectedObject(p, r),
+      nudgeSelectedRadial: (d) => this.activePort?.nudgeSelectedRadial(d),
+      snapSelectedToFloor: () => this.activePort?.snapSelectedToFloor(),
+      duplicateSelected: () => this.activePort?.duplicateSelected(),
+      removeSelected: () => this.activePort?.removeSelected(),
+      removeLastHoleFromSelected: () => this.activePort?.removeLastHoleFromSelected(),
+      clearAllObjects: () => this.activePort?.clearAllObjects(),
+      undo: () => this.activePort?.undo(),
+      redo: () => this.activePort?.redo(),
+      undoPendingPoint: () => this.activePort?.undoPendingPoint(),
+      commitPendingDrawing: () => this.activePort?.commitPendingDrawing() ?? false,
+    };
 
     const $ = <T extends HTMLElement>(id: string): T | null =>
       this.doc.getElementById(id) as T | null;
@@ -283,7 +344,30 @@ export class StudioObjectsPanelView {
       port.setOccludersEnabled((e.target as HTMLInputElement).checked);
     });
 
-    this.unsubscribe = port.subscribe((snapshot) => this.render(snapshot));
+    // 8. Interactive Object specific controls (shown only in Interações tab)
+    $<HTMLInputElement>('inter-enabled-check')?.addEventListener('change', (e) => {
+      this.activeInteractivePort?.updateSelectedInteraction({
+        enabled: (e.target as HTMLInputElement).checked,
+      });
+    });
+    $<HTMLInputElement>('inter-radius-slider')?.addEventListener('input', (e) => {
+      const val = parseFloat((e.target as HTMLInputElement).value);
+      if (Number.isFinite(val)) {
+        this.activeInteractivePort?.updateSelectedInteraction({ approachRadius: val }, false);
+      }
+    });
+    $<HTMLInputElement>('inter-radius-slider')?.addEventListener('change', (e) => {
+      const val = parseFloat((e.target as HTMLInputElement).value);
+      if (Number.isFinite(val)) {
+        this.activeInteractivePort?.updateSelectedInteraction({ approachRadius: val }, true);
+      }
+    });
+    $<HTMLInputElement>('inter-kind-input')?.addEventListener('change', (e) => {
+      const kind = (e.target as HTMLInputElement).value.trim();
+      this.activeInteractivePort?.updateSelectedInteraction({
+        interactionKind: kind || 'generic',
+      });
+    });
   }
 
   dispose(): void {
@@ -297,10 +381,21 @@ export class StudioObjectsPanelView {
     return snap.objects[snap.selectedIndex];
   }
 
-  private render(snap: StudioObjectsSnapshot): void {
+  private render(snap: StudioObjectsSnapshot | StudioInteractiveObjectsSnapshot): void {
     this.latestSnapshot = snap;
+    const isInteractive = this.activeInteractivePort !== null;
     const $ = <T extends HTMLElement>(id: string): T | null =>
       this.doc.getElementById(id) as T | null;
+
+    // Context-aware section titles
+    const createTitleEl = $('obj-create-title');
+    if (createTitleEl) {
+      createTitleEl.textContent = isInteractive ? 'Criar Objeto de Interação' : 'Criar Objeto 3D';
+    }
+    const selectedTitleEl = $('obj-selected-title');
+    if (selectedTitleEl) {
+      selectedTitleEl.textContent = isInteractive ? 'Interação Selecionada' : 'Objeto Selecionado';
+    }
 
     // Status message
     const statusEl = $('occluder-status');
@@ -428,6 +523,28 @@ export class StudioObjectsPanelView {
       if (clearSlider) clearSlider.value = String(sel.clearanceScale);
       const clearVal = $('obj-clearance-value');
       if (clearVal) clearVal.textContent = `${Math.round(sel.clearanceScale * 100)}%`;
+
+      // Interactive-only inspector fields
+      const interSection = $('obj-interaction-section');
+      if (interSection) {
+        interSection.hidden = !isInteractive;
+      }
+      if (isInteractive) {
+        const interSel = sel as InteractiveObjectConfig;
+        const interEnabled = $<HTMLInputElement>('inter-enabled-check');
+        if (interEnabled) interEnabled.checked = interSel.enabled !== false;
+
+        const radius = Math.round(interSel.approachRadius ?? 90);
+        const radiusSlider = $<HTMLInputElement>('inter-radius-slider');
+        if (radiusSlider) radiusSlider.value = String(radius);
+        const radiusVal = $('inter-radius-value');
+        if (radiusVal) radiusVal.textContent = `${radius} cm`;
+
+        setInputValueIfIdle(
+          $<HTMLInputElement>('inter-kind-input'),
+          interSel.interactionKind ?? 'generic',
+        );
+      }
 
       // Universal Transform section (disabled when photo-locked silhouette)
       const isPhotoLocked = sel.geometry.kind === 'silhouette' && sel.geometry.lockToPhoto;

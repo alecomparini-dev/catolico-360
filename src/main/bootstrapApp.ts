@@ -73,19 +73,28 @@ export async function bootstrapApp(explicitMode?: AppModeType): Promise<void> {
   );
 
   if (sessionConfig.isStudio) {
+    const objectsPort = sceneRuntime.getObjectsPort();
+    const interactionsPort = sceneRuntime.getInteractionsPort();
+    const objectsPanelView = objectsPort || interactionsPort ? new StudioObjectsPanelView(document) : null;
+    if (objectsPanelView && objectsPort) {
+      objectsPanelView.bind(objectsPort);
+    }
+
     const workspaceView = new StudioWorkspaceView(document);
     const workspaceController = new StudioWorkspaceController({
       view: workspaceView,
       interactionPort: sceneRuntime,
       initialSection: 'floor',
+      onSectionChange: (sectionId) => {
+        if (!objectsPanelView) return;
+        if (sectionId === 'interactions' && interactionsPort) {
+          objectsPanelView.bindInteractive(interactionsPort);
+        } else if (sectionId === 'objects' && objectsPort) {
+          objectsPanelView.bind(objectsPort);
+        }
+      },
     });
     workspaceController.init();
-
-    const objectsPort = sceneRuntime.getObjectsPort();
-    if (objectsPort) {
-      const objectsPanelView = new StudioObjectsPanelView(document);
-      objectsPanelView.bind(objectsPort);
-    }
 
     const lightingPort = sceneRuntime.getLightingPort();
     if (lightingPort) {
