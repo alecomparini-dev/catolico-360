@@ -2159,6 +2159,16 @@ export function startLegacyScene( options = {} ) {
 					}
 
 				}
+				const outlineVisible = isReflectionOutlineVisible();
+				for ( let i = 0; i < reflectionRuntimes.length; i ++ ) {
+
+					if ( reflectionRuntimes[ i ] && reflectionRuntimes[ i ].outline ) {
+
+						reflectionRuntimes[ i ].outline.visible = outlineVisible;
+
+					}
+
+				}
 				syncReflectionSelect();
 				syncSelectedReflectionControls();
 				if ( ui.modeMirrorBtn ) {
@@ -3074,9 +3084,13 @@ export function startLegacyScene( options = {} ) {
 
 			function isReflectionOutlineVisible() {
 
-				return visualization.showStudioMenu && ui && ui.toggleMirrorOutline
-					? ui.toggleMirrorOutline.checked
-					: visualization.showMirrorOutline;
+				if ( visualization.showStudioMenu ) {
+
+					if ( interactionMode !== 'mirror' ) return false;
+					return ui && ui.toggleMirrorOutline ? ui.toggleMirrorOutline.checked : true;
+
+				}
+				return Boolean( visualization.showMirrorOutline );
 
 			}
 

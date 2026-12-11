@@ -359,10 +359,10 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
       // Auto-enable calibration preview when entering Objects section so user sees objects immediately
       if (!this.previewEnabled) {
         this.previewEnabled = true;
-        this.refreshAllMaterials();
       }
       this.gizmoEditor.sync();
     }
+    this.refreshAllMaterials();
     this.emitState();
   }
 
@@ -1135,7 +1135,7 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
   }
 
   private refreshAllMaterials(): void {
-    const showCalibration = this.deps.isStudio && this.previewEnabled;
+    const showCalibration = this.deps.isStudio && this.active && this.previewEnabled;
 
     for (let i = 0; i < this.entries.length; i++) {
       const entry = this.entries[i];
