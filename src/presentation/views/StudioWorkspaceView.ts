@@ -16,6 +16,7 @@ const VALID_SECTION_IDS: ReadonlySet<string> = new Set<StudioSectionId>([
   'environment',
   'floor',
   'objects',
+  'interactions',
   'reflections',
   'lighting',
   'avatar',
@@ -122,7 +123,8 @@ export class StudioWorkspaceView {
     }
 
     for (const panel of this.sectionPanels) {
-      const isVisible = panel.dataset.studioSectionPanel === state.activeSection;
+      const panelSections = (panel.dataset.studioSectionPanel ?? '').split(/\s+/);
+      const isVisible = panelSections.includes(state.activeSection);
       panel.classList.toggle('is-active', isVisible);
       panel.hidden = !isVisible;
     }

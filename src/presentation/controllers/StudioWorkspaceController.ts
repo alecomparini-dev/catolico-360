@@ -15,6 +15,7 @@ export interface StudioWorkspaceControllerDeps {
   readonly view: StudioWorkspaceView;
   readonly interactionPort: IStudioInteractionPort;
   readonly initialSection?: StudioSectionId;
+  readonly onSectionChange?: (sectionId: StudioSectionId) => void;
 }
 
 export class StudioWorkspaceController {
@@ -55,6 +56,7 @@ export class StudioWorkspaceController {
   private sync(): void {
     const resolvedMode = resolveStudioInteractionMode(this.state);
     this.deps.interactionPort.setInteractionMode(resolvedMode);
+    this.deps.onSectionChange?.(this.state.activeSection);
     this.deps.view.render(this.state, resolvedMode);
   }
 }

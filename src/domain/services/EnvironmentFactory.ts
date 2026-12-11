@@ -84,6 +84,8 @@ export function createDefaultEnvironmentConfig(
     },
     mirrors: [],
     occluders: [],
+    interactions: [],
+    showInteractionHighlights: true,
     avatarCalibration: {
       height: 175,
       perspectiveCompPct: 15,

@@ -83,9 +83,21 @@ describe('StudioWorkspace', () => {
     expect(state.isInspectorOpen).toBe(false);
   });
 
-  it('exposes all six core studio sections with unique ids', () => {
+  it('exposes all core studio sections with unique ids including interactions', () => {
     const ids = STUDIO_SECTIONS.map((section) => section.id);
-    expect(ids).toEqual(['environment', 'floor', 'objects', 'reflections', 'lighting', 'avatar']);
+    expect(ids).toEqual([
+      'environment',
+      'floor',
+      'objects',
+      'interactions',
+      'reflections',
+      'lighting',
+      'avatar',
+    ]);
     expect(new Set(ids).size).toBe(ids.length);
+
+    let state = createInitialStudioWorkspaceState();
+    state = selectStudioSection(state, 'interactions');
+    expect(resolveStudioInteractionMode(state)).toBe('interaction');
   });
 });
