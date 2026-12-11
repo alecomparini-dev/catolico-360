@@ -25,21 +25,24 @@
     }
   },
   "lighting": {
+    "presetId": "custom",
     "hemisphere": {
       "skyColor": "#ffffff",
       "groundColor": "#8d6e53",
       "intensity": 1.5
     },
     "directional": {
+      "enabled": true,
       "color": "#ffffff",
-      "intensity": 1.6,
+      "intensity": 1.3,
       "position": {
-        "x": 200,
-        "y": 500,
-        "z": 250
+        "x": 248.58,
+        "y": 500.16,
+        "z": -201.3
       },
       "shadowOpacity": 0.4
-    }
+    },
+    "pointLights": []
   },
   "floor": {
     "y": -150,
@@ -277,9 +280,9 @@
             "z": -0.9510630558663893
           },
           {
-            "x": 0.15797432191011887,
-            "y": -0.15173237175516055,
-            "z": -0.9757158402827084
+            "x": 0.1579743219101189,
+            "y": -0.15173237175516058,
+            "z": -0.9757158402827085
           },
           {
             "x": 0.12828647397905726,
@@ -374,11 +377,11 @@
       "label": "Ponto Inicial",
       "avatar": {
         "position": {
-          "x": -3.182,
+          "x": 292.868,
           "y": -150,
-          "z": -117.909
+          "z": -318.33
         },
-        "yawDeg": 538.16
+        "yawDeg": 508.83
       },
       "camera": {
         "yawDeg": -13.05,

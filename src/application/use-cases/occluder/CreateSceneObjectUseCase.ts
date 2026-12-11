@@ -44,6 +44,7 @@ export type CreateSceneObjectInput =
       readonly anchorMode?: SilhouetteAnchorMode;
       readonly anchorA?: Vector3D;
       readonly anchorB?: Vector3D;
+      readonly anchorPoints?: readonly Vector3D[];
       readonly distance?: number;
       readonly thickness?: number;
       readonly extrudeMode?: SilhouetteExtrudeMode;
@@ -84,6 +85,7 @@ export class CreateSceneObjectUseCase {
         anchorMode: input.anchorMode,
         anchorA: input.anchorA,
         anchorB: input.anchorB,
+        anchorPoints: input.anchorPoints,
         distance: input.distance,
         thickness: input.thickness,
         extrudeMode: input.extrudeMode,

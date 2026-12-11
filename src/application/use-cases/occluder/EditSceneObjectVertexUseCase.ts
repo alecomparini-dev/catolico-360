@@ -5,6 +5,7 @@ import {
   insertSilhouetteEdgeVertex,
   insertWallOrPrismEdgeVertex,
   moveSilhouetteAnchor,
+  moveSilhouetteAnchorPoint,
   moveSilhouetteVertex,
   moveWallOrPrismVertex,
   removeLastSilhouetteHole,
@@ -120,5 +121,17 @@ export class EditSceneObjectVertexUseCase {
     return next
       ? ok(next)
       : err(new InvalidPolygonError('Não foi possível mover a âncora no chão.'));
+  }
+
+  moveSilhouetteAnchorPoint(
+    objects: readonly SceneObjectConfig[],
+    objectIndex: number,
+    pointIndex: number,
+    nextPoint: Vector3D,
+  ): Result<SceneObjectConfig[], InvalidPolygonError> {
+    const next = moveSilhouetteAnchorPoint(objects, objectIndex, pointIndex, nextPoint);
+    return next
+      ? ok(next)
+      : err(new InvalidPolygonError('Não foi possível mover o canto da base no chão.'));
   }
 }

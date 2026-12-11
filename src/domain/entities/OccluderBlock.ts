@@ -81,7 +81,11 @@ export interface PrismObjectGeometry {
   readonly baseOffset: number;
 }
 
-export type SilhouetteAnchorMode = 'two-point-floor' | 'single-point' | 'free';
+export type SilhouetteAnchorMode =
+  | 'four-point-floor'
+  | 'two-point-floor'
+  | 'single-point'
+  | 'free';
 export type SilhouetteExtrudeMode = 'back' | 'center' | 'front';
 
 export interface SilhouetteObjectGeometry {
@@ -89,6 +93,7 @@ export interface SilhouetteObjectGeometry {
   readonly anchorMode: SilhouetteAnchorMode;
   readonly anchorA?: Vector3D;
   readonly anchorB?: Vector3D;
+  readonly anchorPoints?: readonly Vector3D[];
   readonly dirs: readonly Vector3D[];
   readonly holes?: readonly (readonly Vector3D[])[];
   readonly distance: number;

@@ -28,6 +28,15 @@ export interface SilhouettePlaneFrame {
   readonly planeConstant: number;
 }
 
+export interface FourPointSilhouetteBaseMetrics {
+  readonly orderedPoints: readonly Vector3D[];
+  readonly frontNormal: Vector3D;
+  readonly frontCenter: Vector3D;
+  readonly basePerpDist: number;
+  readonly thickness: number;
+  readonly width: number;
+}
+
 export interface SceneObjectPatch {
   readonly name?: string;
   readonly occlude?: boolean;
@@ -140,7 +149,108 @@ export function defaultNameForKind(kind: SceneObjectGeometry['kind'], count: num
 }
 
 /**
+ * Orders 4 floor points into a clean non-crossing quad around their XZ centroid,
+ * selects the edge most facing the camera origin (0,0,0) so the projection plane is never grazing,
+ * and computes exact front plane position, perpendicular distance, depth (thickness), and width.
+ */
+export function computeFourPointBaseMetrics(
+  anchorPoints: readonly Vector3D[],
+): FourPointSilhouetteBaseMetrics {
+  const pts = anchorPoints.slice(0, 4);
+  const count = pts.length;
+  let cx = 0;
+  let cy = 0;
+  let cz = 0;
+  for (const p of pts) {
+    cx += p.x;
+    cy += p.y;
+    cz += p.z;
+  }
+  cx /= count;
+  cy /= count;
+  cz /= count;
+
+  const orderedPoints = pts
+    .slice()
+    .sort((a, b) => Math.atan2(a.z - cz, a.x - cx) - Math.atan2(b.z - cz, b.x - cx))
+    .map((p) => ({ x: round(p.x), y: round(p.y), z: round(p.z) }));
+
+  const toCam = normalize3({ x: -cx, y: 0, z: -cz }, { x: 0, y: 0, z: 1 });
+
+  let bestNormal: Vector3D | null = null;
+  let bestScore = -Infinity;
+
+  for (let i = 0; i < orderedPoints.length; i++) {
+    const p1 = orderedPoints[i];
+    const p2 = orderedPoints[(i + 1) % orderedPoints.length];
+    const ex = p2.x - p1.x;
+    const ez = p2.z - p1.z;
+    const len = Math.hypot(ex, ez);
+    if (len <= 1e-4) continue;
+
+    let nx = -ez / len;
+    let nz = ex / len;
+    const midX = (p1.x + p2.x) * 0.5 - cx;
+    const midZ = (p1.z + p2.z) * 0.5 - cz;
+    // Ensure edge normal points outward from the quad centroid
+    if (midX * nx + midZ * nz < 0) {
+      nx = -nx;
+      nz = -nz;
+    }
+
+    const score = nx * toCam.x + nz * toCam.z;
+    if (score > bestScore) {
+      bestScore = score;
+      bestNormal = { x: nx, y: 0, z: nz };
+    }
+  }
+
+  let frontNormal: Vector3D = bestNormal ?? toCam;
+  if (cx * frontNormal.x + cz * frontNormal.z > 0) {
+    frontNormal = { x: -frontNormal.x, y: 0, z: -frontNormal.z };
+  }
+
+  let sFront = -Infinity;
+  let sBack = Infinity;
+  const xAxis = normalize3(cross3({ x: 0, y: 1, z: 0 }, frontNormal), { x: 1, y: 0, z: 0 });
+  let minX = Infinity;
+  let maxX = -Infinity;
+
+  for (const p of orderedPoints) {
+    const s = p.x * frontNormal.x + p.z * frontNormal.z;
+    if (s > sFront) sFront = s;
+    if (s < sBack) sBack = s;
+    const u = (p.x - cx) * xAxis.x + (p.z - cz) * xAxis.z;
+    if (u < minX) minX = u;
+    if (u > maxX) maxX = u;
+  }
+
+  const sCenter = cx * frontNormal.x + cz * frontNormal.z;
+  const deltaFront = sFront - sCenter;
+  const frontCenter: Vector3D = {
+    x: round(cx + frontNormal.x * deltaFront),
+    y: round(cy),
+    z: round(cz + frontNormal.z * deltaFront),
+  };
+
+  const basePerpDist = Math.max(15, round(-sFront, 3));
+  const thickness = clamp(round(Math.max(2, sFront - sBack), 1), 2, 1200);
+  const width = Math.max(2, round(maxX - minX, 1));
+
+  return {
+    orderedPoints,
+    frontNormal,
+    frontCenter,
+    basePerpDist,
+    thickness,
+    width,
+  };
+}
+
+/**
  * Computes the exact 3D projection plane frame for a SilhouetteObjectGeometry.
+ * - 'four-point-floor': vertical plane on the camera-facing front edge of the 4-point floor base,
+ *   with depth/thickness spanning from front to back of the base.
  * - 'two-point-floor': vertical plane passing exactly through anchorA (near) and anchorB (far),
  *   facing the camera origin, with optional fine yawDeg/pitchDeg/distance offset adjustments.
  * - 'single-point': plane facing the camera origin passing through anchorA.
@@ -148,6 +258,38 @@ export function defaultNameForKind(kind: SceneObjectGeometry['kind'], count: num
  */
 export function computeSilhouettePlaneFrame(geom: SilhouetteObjectGeometry): SilhouettePlaneFrame {
   const worldUp: Vector3D = { x: 0, y: 1, z: 0 };
+
+  if (
+    geom.anchorMode === 'four-point-floor' &&
+    Array.isArray(geom.anchorPoints) &&
+    geom.anchorPoints.length >= 4
+  ) {
+    const metrics = computeFourPointBaseMetrics(geom.anchorPoints);
+    const baseNormal = metrics.frontNormal;
+
+    let planeNormal = rotateAroundAxis(baseNormal, worldUp, geom.yawDeg * DEG_TO_RAD);
+    planeNormal = normalize3(planeNormal, baseNormal);
+
+    const pitchAxis = normalize3(cross3(worldUp, planeNormal), { x: 1, y: 0, z: 0 });
+    planeNormal = normalize3(
+      rotateAroundAxis(planeNormal, pitchAxis, geom.pitchDeg * DEG_TO_RAD),
+      planeNormal,
+    );
+
+    const offsetAlongDepth = geom.distance - metrics.basePerpDist;
+    const planePoint: Vector3D = {
+      x: metrics.frontCenter.x - baseNormal.x * offsetAlongDepth,
+      y: metrics.frontCenter.y,
+      z: metrics.frontCenter.z - baseNormal.z * offsetAlongDepth,
+    };
+
+    const zAxis = planeNormal;
+    const xAxis = normalize3(cross3(worldUp, zAxis), { x: 1, y: 0, z: 0 });
+    const yAxis = normalize3(cross3(zAxis, xAxis), worldUp);
+    const planeConstant = dot3(planePoint, zAxis);
+
+    return { planePoint, planeNormal: zAxis, xAxis, yAxis, zAxis, planeConstant };
+  }
 
   if (geom.anchorMode === 'two-point-floor' && geom.anchorA && geom.anchorB) {
     const mid: Vector3D = {
@@ -428,6 +570,7 @@ export function createSilhouetteObject(
     anchorMode?: SilhouetteAnchorMode;
     anchorA?: Vector3D;
     anchorB?: Vector3D;
+    anchorPoints?: readonly Vector3D[];
     distance?: number;
     thickness?: number;
     extrudeMode?: SilhouetteExtrudeMode;
@@ -438,8 +581,19 @@ export function createSilhouetteObject(
 
   const anchorMode: SilhouetteAnchorMode = options?.anchorMode ?? 'free';
   let distance = options?.distance ?? 180;
+  let thickness = options?.thickness ?? 14;
+  let orderedAnchorPoints: readonly Vector3D[] | undefined;
 
-  if (anchorMode === 'two-point-floor' && options?.anchorA && options?.anchorB) {
+  if (
+    anchorMode === 'four-point-floor' &&
+    Array.isArray(options?.anchorPoints) &&
+    options.anchorPoints.length >= 4
+  ) {
+    const metrics = computeFourPointBaseMetrics(options.anchorPoints);
+    orderedAnchorPoints = metrics.orderedPoints;
+    distance = metrics.basePerpDist;
+    thickness = metrics.thickness;
+  } else if (anchorMode === 'two-point-floor' && options?.anchorA && options?.anchorB) {
     distance = computeTwoPointPlaneBaseDistance(options.anchorA, options.anchorB);
   } else if (anchorMode === 'single-point' && options?.anchorA) {
     distance = Math.max(15, Math.round(Math.hypot(options.anchorA.x, options.anchorA.z)));
@@ -450,10 +604,11 @@ export function createSilhouetteObject(
     anchorMode,
     anchorA: options?.anchorA ? { ...options.anchorA } : undefined,
     anchorB: options?.anchorB ? { ...options.anchorB } : undefined,
+    anchorPoints: orderedAnchorPoints,
     dirs: dirs.map((d) => normalize3(d)),
     holes: [],
     distance: clamp(distance, 15, 2500),
-    thickness: clamp(options?.thickness ?? 14, 0, 400),
+    thickness: clamp(thickness, 0, 1200),
     extrudeMode: options?.extrudeMode ?? 'back',
     lockToPhoto: true,
     yawDeg: 0,
@@ -670,6 +825,13 @@ export function snapSceneObjectToFloor(
 
   if (obj.geometry.kind === 'silhouette' && obj.geometry.lockToPhoto) {
     const geom = obj.geometry;
+    if (geom.anchorMode === 'four-point-floor' && Array.isArray(geom.anchorPoints) && geom.anchorPoints.length >= 4) {
+      return updateSceneObject(objects, index, {
+        geometry: {
+          anchorPoints: geom.anchorPoints.map((p) => ({ ...p, y: floorY })),
+        },
+      });
+    }
     if (geom.anchorA && geom.anchorB) {
       return updateSceneObject(objects, index, {
         geometry: {
@@ -1059,6 +1221,40 @@ export function moveSilhouetteAnchor(
       anchorA: nextA,
       anchorB: nextB,
       distance: nextDistance,
+    },
+  });
+}
+
+export function moveSilhouetteAnchorPoint(
+  objects: readonly SceneObjectConfig[],
+  objectIndex: number,
+  pointIndex: number,
+  nextPoint: Vector3D,
+): SceneObjectConfig[] | null {
+  if (objectIndex < 0 || objectIndex >= objects.length) return null;
+  const obj = objects[objectIndex];
+  if (
+    obj.geometry.kind !== 'silhouette' ||
+    obj.geometry.anchorMode !== 'four-point-floor' ||
+    !Array.isArray(obj.geometry.anchorPoints) ||
+    obj.geometry.anchorPoints.length < 4
+  ) {
+    return null;
+  }
+  if (pointIndex < 0 || pointIndex >= obj.geometry.anchorPoints.length) return null;
+
+  const nextAnchorPoints = obj.geometry.anchorPoints.map((p, idx) =>
+    idx === pointIndex
+      ? { x: round(nextPoint.x), y: round(nextPoint.y), z: round(nextPoint.z) }
+      : p,
+  );
+  const metrics = computeFourPointBaseMetrics(nextAnchorPoints);
+
+  return updateSceneObject(objects, objectIndex, {
+    geometry: {
+      anchorPoints: nextAnchorPoints,
+      distance: metrics.basePerpDist,
+      thickness: metrics.thickness,
     },
   });
 }

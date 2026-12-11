@@ -98,4 +98,32 @@ describe('SceneObjectGeometryBuilder', () => {
     ]);
     expect(hull).toHaveLength(4);
   });
+
+  it('extrudes four-point-floor silhouette accurately from front face to back face', () => {
+    const sil = createSilhouetteObject(
+      [],
+      [
+        { x: -0.2, y: 0.1, z: -1 },
+        { x: 0.2, y: 0.1, z: -1 },
+        { x: 0.2, y: -0.2, z: -1 },
+        { x: -0.2, y: -0.2, z: -1 },
+      ],
+      {
+        anchorMode: 'four-point-floor',
+        anchorPoints: [
+          { x: -50, y: -150, z: -150 },
+          { x: 50, y: -150, z: -150 },
+          { x: 50, y: -150, z: -270 },
+          { x: -50, y: -150, z: -270 },
+        ],
+      },
+    )!;
+
+    const geo = buildSceneObjectGeometry(sil);
+    geo.computeBoundingBox();
+    expect(geo.boundingBox).not.toBeNull();
+    expect(geo.boundingBox!.max.z).toBeCloseTo(-150, 1);
+    expect(geo.boundingBox!.min.z).toBeCloseTo(-270, 1);
+    geo.dispose();
+  });
 });
