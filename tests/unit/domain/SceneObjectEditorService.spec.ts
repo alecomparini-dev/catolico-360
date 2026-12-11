@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addSilhouetteHole,
+  computeFourPointBaseMetrics,
   computeSilhouettePlaneFrame,
   createPrimitiveObject,
   createSilhouetteObject,
@@ -8,6 +9,7 @@ import {
   duplicateSceneObject,
   insertWallOrPrismEdgeVertex,
   moveSilhouetteAnchor,
+  moveSilhouetteAnchorPoint,
   nudgeSceneObjectRadial,
   projectRayToSilhouettePlane,
   removeLastSilhouetteHole,
@@ -164,5 +166,69 @@ describe('SceneObjectEditorService', () => {
 
     const holeRemoved = removeLastSilhouetteHole(movedAnchor, 0)!;
     expect(holeRemoved[0].geometry.kind === 'silhouette' && holeRemoved[0].geometry.holes?.length).toBe(0);
+  });
+
+  it('builds a four-point floor-anchored silhouette from unordered corners with exact front plane and depth', () => {
+    // Deliberately provide 4 corners in crossed/unordered sequence:
+    // width = 120 (x from -60 to +60), depth = 100 (z from -150 front to -250 back)
+    const unorderedCorners = [
+      { x: 60, y: -150, z: -250 },
+      { x: -60, y: -150, z: -150 },
+      { x: -60, y: -150, z: -250 },
+      { x: 60, y: -150, z: -150 },
+    ];
+
+    const metrics = computeFourPointBaseMetrics(unorderedCorners);
+    expect(metrics.orderedPoints).toHaveLength(4);
+    expect(metrics.frontNormal.z).toBeCloseTo(1, 3);
+    expect(metrics.frontNormal.x).toBeCloseTo(0, 3);
+    expect(metrics.basePerpDist).toBeCloseTo(150, 1);
+    expect(metrics.thickness).toBeCloseTo(100, 1);
+    expect(metrics.width).toBeCloseTo(120, 1);
+
+    const sil = createSilhouetteObject(
+      [],
+      [
+        { x: -0.2, y: 0.1, z: -1 },
+        { x: 0.2, y: 0.1, z: -1 },
+        { x: 0, y: -0.3, z: -1 },
+      ],
+      {
+        anchorMode: 'four-point-floor',
+        anchorPoints: unorderedCorners,
+      },
+    )!;
+
+    expect(sil.geometry.kind).toBe('silhouette');
+    if (sil.geometry.kind !== 'silhouette') return;
+
+    expect(sil.geometry.anchorMode).toBe('four-point-floor');
+    expect(sil.geometry.anchorPoints).toHaveLength(4);
+    expect(sil.geometry.distance).toBeCloseTo(150, 1);
+    expect(sil.geometry.thickness).toBeCloseTo(100, 1);
+    expect(sil.geometry.extrudeMode).toBe('back');
+
+    const frame = computeSilhouettePlaneFrame(sil.geometry);
+    expect(frame.planeNormal.z).toBeCloseTo(1, 3);
+    expect(frame.planePoint.z).toBeCloseTo(-150, 1);
+
+    // Moving a back corner deeper updates thickness automatically
+    const backIdx = sil.geometry.anchorPoints!.findIndex((p) => p.z < -200);
+    expect(backIdx).toBeGreaterThanOrEqual(0);
+    const moved = moveSilhouetteAnchorPoint([sil], 0, backIdx, {
+      x: sil.geometry.anchorPoints![backIdx].x,
+      y: -150,
+      z: -310,
+    })!;
+    expect(moved[0].geometry.kind).toBe('silhouette');
+    if (moved[0].geometry.kind === 'silhouette') {
+      expect(moved[0].geometry.thickness).toBeCloseTo(160, 1);
+    }
+
+    // Snapping to a new floorY updates all 4 floor anchor Y coordinates
+    const snapped = snapSceneObjectToFloor(moved, 0, -140)!;
+    if (snapped[0].geometry.kind === 'silhouette') {
+      expect(snapped[0].geometry.anchorPoints?.every((p) => p.y === -140)).toBe(true);
+    }
   });
 });

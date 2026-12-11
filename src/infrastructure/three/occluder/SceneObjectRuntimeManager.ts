@@ -22,8 +22,8 @@ import type {
   SceneObjectConfig,
 } from '@domain/entities/OccluderBlock';
 import {
+  computeFourPointBaseMetrics,
   computeSilhouettePlaneFrame,
-  computeTwoPointPlaneBaseDistance,
   type PrimitiveKind,
   type SceneObjectPatch,
 } from '@domain/services/SceneObjectEditorService';
@@ -240,6 +240,21 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
           this.commitPreDragSnapshot();
         }
       },
+      onMoveSilhouetteAnchorPoint: (idx, pointIdx, nextPoint, isDragging) => {
+        this.capturePreDragSnapshotIfNeeded();
+        const res = this.editVertexUseCase.moveSilhouetteAnchorPoint(
+          this.getConfigs(),
+          idx,
+          pointIdx,
+          nextPoint,
+        );
+        if (res.ok) {
+          this.applyObjectsList(res.value, idx, false);
+        }
+        if (!isDragging) {
+          this.commitPreDragSnapshot();
+        }
+      },
       onDragFinished: () => {
         this.commitPreDragSnapshot();
         this.gizmoEditor.sync();
@@ -264,6 +279,18 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
           this.getConfigs(),
           idx,
           which,
+          { x: round(nextX), y: round(this.deps.getFloorY()), z: round(nextZ) },
+        );
+        if (res.ok) {
+          this.applyObjectsList(res.value, idx, false);
+        }
+      },
+      onMoveSilhouetteAnchorPointXZ: (idx, pointIdx, nextX, nextZ) => {
+        this.capturePreDragSnapshotIfNeeded();
+        const res = this.editVertexUseCase.moveSilhouetteAnchorPoint(
+          this.getConfigs(),
+          idx,
+          pointIdx,
           { x: round(nextX), y: round(this.deps.getFloorY()), z: round(nextZ) },
         );
         if (res.ok) {
@@ -540,21 +567,23 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
     }
 
     if (
-      (this.createTool === 'silhouette-2pt' ||
+      (this.createTool === 'silhouette-4pt' ||
         this.createTool === 'silhouette-1pt' ||
         this.createTool === 'silhouette-free') &&
       this.pendingDirs.length >= 3
     ) {
       const dirs = this.pendingDirs.map((d) => ({ x: d.x, y: d.y, z: d.z }));
-      const anchorA = this.pendingAnchors[0]
-        ? { x: this.pendingAnchors[0].x, y: this.pendingAnchors[0].y, z: this.pendingAnchors[0].z }
-        : undefined;
-      const anchorB = this.pendingAnchors[1]
-        ? { x: this.pendingAnchors[1].x, y: this.pendingAnchors[1].y, z: this.pendingAnchors[1].z }
-        : undefined;
+      const anchorPoints =
+        this.createTool === 'silhouette-4pt' && this.pendingAnchors.length >= 4
+          ? this.pendingAnchors.slice(0, 4).map((p) => ({ x: p.x, y: p.y, z: p.z }))
+          : undefined;
+      const anchorA =
+        this.createTool === 'silhouette-1pt' && this.pendingAnchors[0]
+          ? { x: this.pendingAnchors[0].x, y: this.pendingAnchors[0].y, z: this.pendingAnchors[0].z }
+          : undefined;
       const anchorMode =
-        this.createTool === 'silhouette-2pt' && anchorA && anchorB
-          ? 'two-point-floor'
+        this.createTool === 'silhouette-4pt' && anchorPoints
+          ? 'four-point-floor'
           : this.createTool === 'silhouette-1pt' && anchorA
             ? 'single-point'
             : 'free';
@@ -568,7 +597,7 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
         dirs,
         anchorMode,
         anchorA,
-        anchorB,
+        anchorPoints,
         distance: estDist,
         thickness: 14,
         extrudeMode: 'back',
@@ -725,9 +754,9 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
       return true;
     }
 
-    // 5. Silhouette with 2-point or 1-point floor anchor
-    if (this.createTool === 'silhouette-2pt' || this.createTool === 'silhouette-1pt') {
-      const requiredAnchors = this.createTool === 'silhouette-2pt' ? 2 : 1;
+    // 5. Silhouette with 4-point base or 1-point floor anchor
+    if (this.createTool === 'silhouette-4pt' || this.createTool === 'silhouette-1pt') {
+      const requiredAnchors = this.createTool === 'silhouette-4pt' ? 4 : 1;
       if (this.pendingAnchors.length < requiredAnchors) {
         const hitFloor = this.deps.projectRayToFloor(this.raycaster.ray);
         if (!hitFloor) return true;
@@ -1135,13 +1164,13 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
       }
     }
 
-    // 2. Silhouette floor anchors (A & B) + translucent guide plane!
+    // 2. Silhouette floor anchors (4-point base or 1-point) + translucent guide plane!
     if (this.pendingAnchors.length > 0) {
       this.pendingAnchors.forEach((a, idx) => {
         const m = new THREE.Mesh(
           new THREE.OctahedronGeometry(6, 0),
           new THREE.MeshBasicMaterial({
-            color: idx === 0 ? 0xfacc15 : 0xfb923c,
+            color: idx < 2 ? 0xfacc15 : 0xfb923c,
             depthTest: false,
           }),
         );
@@ -1150,28 +1179,71 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
         this.pendingGroup.add(m);
       });
 
-      if (this.pendingAnchors.length === 2) {
-        const a = this.pendingAnchors[0];
-        const b = this.pendingAnchors[1];
-        const len = Math.max(20, a.distanceTo(b));
+      if (this.createTool === 'silhouette-4pt' && this.pendingAnchors.length >= 2 && this.pendingAnchors.length < 4) {
+        const linePts = this.pendingAnchors.map((p) => new THREE.Vector3(p.x, p.y + 3, p.z));
+        const partialLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(linePts),
+          new THREE.LineBasicMaterial({ color: 0x38bdf8, depthTest: false }),
+        );
+        partialLine.renderOrder = 7;
+        this.pendingGroup.add(partialLine);
+      }
+
+      if (this.createTool === 'silhouette-4pt' && this.pendingAnchors.length >= 4) {
+        const rawPts = this.pendingAnchors.slice(0, 4).map((p) => ({ x: p.x, y: p.y, z: p.z }));
+        const metrics = computeFourPointBaseMetrics(rawPts);
+
+        // Closed 4-point base footprint on the floor
+        const quadLoop = metrics.orderedPoints.map((p) => new THREE.Vector3(p.x, p.y + 3, p.z));
+        quadLoop.push(quadLoop[0].clone());
+        const baseLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(quadLoop),
+          new THREE.LineBasicMaterial({ color: 0x38bdf8, depthTest: false }),
+        );
+        baseLine.renderOrder = 7;
+        this.pendingGroup.add(baseLine);
+
+        // Translucent floor quad fill so the user sees exact width & depth immediately
+        const baseShape = new THREE.Shape();
+        baseShape.moveTo(metrics.orderedPoints[0].x, -metrics.orderedPoints[0].z);
+        for (let i = 1; i < metrics.orderedPoints.length; i++) {
+          baseShape.lineTo(metrics.orderedPoints[i].x, -metrics.orderedPoints[i].z);
+        }
+        baseShape.closePath();
+        const baseFillGeo = new THREE.ShapeGeometry(baseShape);
+        baseFillGeo.rotateX(-Math.PI / 2);
+        const baseFill = new THREE.Mesh(
+          baseFillGeo,
+          new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.22,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          }),
+        );
+        baseFill.position.y = metrics.frontCenter.y + 2;
+        baseFill.renderOrder = 5;
+        this.pendingGroup.add(baseFill);
+
+        // Translucent vertical front guide plane facing the camera
         const planeH = 260;
-        const planeGeo = new THREE.PlaneGeometry(len + 40, planeH);
+        const planeGeo = new THREE.PlaneGeometry(Math.max(40, metrics.width + 30), planeH);
         const planeMat = new THREE.MeshBasicMaterial({
           color: 0x38bdf8,
           transparent: true,
-          opacity: 0.16,
+          opacity: 0.14,
           side: THREE.DoubleSide,
           depthWrite: false,
         });
         const guide = new THREE.Mesh(planeGeo, planeMat);
         const frame = computeSilhouettePlaneFrame({
           kind: 'silhouette',
-          anchorMode: 'two-point-floor',
-          anchorA: { x: a.x, y: a.y, z: a.z },
-          anchorB: { x: b.x, y: b.y, z: b.z },
+          anchorMode: 'four-point-floor',
+          anchorPoints: metrics.orderedPoints,
           dirs: [{ x: 0, y: 0, z: -1 }],
-          distance: computeTwoPointPlaneBaseDistance(a, b),
-          thickness: 0,
+          distance: metrics.basePerpDist,
+          thickness: metrics.thickness,
           extrudeMode: 'back',
           lockToPhoto: true,
           yawDeg: 0,
@@ -1182,20 +1254,13 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
         const zAxis = new THREE.Vector3(frame.zAxis.x, frame.zAxis.y, frame.zAxis.z);
         const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
         guide.quaternion.setFromRotationMatrix(basis);
-        guide.position.set((a.x + b.x) * 0.5, (a.y + b.y) * 0.5 + planeH * 0.5, (a.z + b.z) * 0.5);
+        guide.position.set(
+          metrics.frontCenter.x,
+          metrics.frontCenter.y + planeH * 0.5,
+          metrics.frontCenter.z,
+        );
         guide.renderOrder = 5;
         this.pendingGroup.add(guide);
-
-        // Floor baseline A -> B
-        const baseLine = new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(a.x, a.y + 3, a.z),
-            new THREE.Vector3(b.x, b.y + 3, b.z),
-          ]),
-          new THREE.LineBasicMaterial({ color: 0x38bdf8, depthTest: false }),
-        );
-        baseLine.renderOrder = 7;
-        this.pendingGroup.add(baseLine);
       }
     }
 
@@ -1299,14 +1364,11 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
           : `Parede: ${this.pendingFloorPoints.length} ponto(s) no chão. Clique mais cantos ou pressione Enter / "Gerar".`;
       case 'prism':
         return `Polígono: ${this.pendingFloorPoints.length} ponto(s) no chão (mín. 3). Feche no 1º ponto ou clique "Gerar".`;
-      case 'silhouette-2pt':
-        if (this.pendingAnchors.length === 0) {
-          return 'Silhueta A→B (Passo 1/3): clique no CHÃO a base da FRENTE do objeto (perto da câmera).';
+      case 'silhouette-4pt':
+        if (this.pendingAnchors.length < 4) {
+          return `Silhueta 4 Pts (Base ${this.pendingAnchors.length}/4): clique no CHÃO os 4 pontos da base do objeto (largura e profundidade, em qualquer ordem).`;
         }
-        if (this.pendingAnchors.length === 1) {
-          return 'Silhueta A→B (Passo 2/3): clique no CHÃO a base do FUNDO do objeto (longe da câmera).';
-        }
-        return `Silhueta A→B (Passo 3/3): plano guia pronto! Contorne o objeto na foto (${this.pendingDirs.length} pts, mín. 3) e aperte Enter / "Gerar".`;
+        return `Silhueta 4 Pts (Silhueta): base definida! Contorne o objeto na foto (${this.pendingDirs.length} pts, mín. 3) e aperte Enter / "Gerar".`;
       case 'silhouette-1pt':
         if (this.pendingAnchors.length === 0) {
           return 'Silhueta 1-Pt (Passo 1/2): clique no CHÃO a base do objeto (vaso, estátua, cadeira).';

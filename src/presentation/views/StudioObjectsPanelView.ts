@@ -323,7 +323,7 @@ export class StudioObjectsPanelView {
       const canCommit =
         (snap.createTool === 'wall' ||
           snap.createTool === 'prism' ||
-          snap.createTool === 'silhouette-2pt' ||
+          snap.createTool === 'silhouette-4pt' ||
           snap.createTool === 'silhouette-1pt' ||
           snap.createTool === 'silhouette-free' ||
           snap.createTool === 'silhouette-hole') &&

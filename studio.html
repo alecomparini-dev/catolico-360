@@ -154,10 +154,11 @@
 							</div>
 
 							<div class="obj-tool-grid obj-tool-grid-sil" role="group" aria-label="Recortes da Foto">
-								<button class="panel-btn obj-tool-btn obj-tool-sil" type="button" data-obj-create-tool="silhouette-2pt" title="Clique A (frente) e B (fundo) no chão e depois contorne na foto">Silhueta A→B</button>
+								<button class="panel-btn obj-tool-btn obj-tool-sil" type="button" data-obj-create-tool="silhouette-4pt" title="Clique no chão os 4 pontos da base do objeto (largura e profundidade, em qualquer ordem) e depois contorne a silhueta na foto">Silhueta 4 Pts</button>
 								<button class="panel-btn obj-tool-btn obj-tool-sil" type="button" data-obj-create-tool="silhouette-1pt" title="Clique a base no chão e depois contorne na foto">Silhueta 1-Pt</button>
 								<button class="panel-btn obj-tool-btn obj-tool-sil" type="button" data-obj-create-tool="silhouette-free" title="Contorne livremente na foto (objetos aéreos ou distantes)">Silhueta Livre</button>
 							</div>
+							<p class="panel-hint"><strong>Silhueta 4 Pts:</strong> marque os 4 pontos da base no chão (largura e profundidade, em qualquer ordem) e depois contorne o objeto na foto.</p>
 
 							<div id="obj-pending-actions" class="button-row obj-pending-bar" hidden>
 								<button id="obj-undo-point-btn" class="panel-btn" type="button" disabled>Desfazer Pt</button>
@@ -172,7 +173,7 @@
 								<button class="panel-btn" type="button" data-obj-edit-tool="translate" title="Mover (Tecla W)">Mover (W)</button>
 								<button class="panel-btn" type="button" data-obj-edit-tool="rotate" title="Girar (Tecla E)">Girar (E)</button>
 								<button class="panel-btn" type="button" data-obj-edit-tool="scale" title="Escalar (Tecla S)">Escalar (S)</button>
-								<button class="panel-btn" type="button" data-obj-edit-tool="handles" title="Puxar faces, âncoras A/B e vértices (Tecla F)">Faces/Pts (F)</button>
+								<button class="panel-btn" type="button" data-obj-edit-tool="handles" title="Puxar faces, âncoras da base no chão e vértices (Tecla F)">Faces/Pts (F)</button>
 							</div>
 
 							<div class="button-row">
@@ -359,7 +360,7 @@
 											<span>Espessura 3D (volume)</span>
 											<strong id="obj-sil-thick-val">14</strong>
 										</label>
-										<input id="obj-sil-thick" type="range" min="0" max="240" step="2" value="14">
+										<input id="obj-sil-thick" type="range" min="0" max="600" step="2" value="14">
 									</div>
 
 									<div class="control-row">

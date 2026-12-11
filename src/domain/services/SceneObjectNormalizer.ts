@@ -71,7 +71,14 @@ function normalizePivot(raw: unknown, fallback: ObjectPivotMode = 'bottom'): Obj
 }
 
 function normalizeAnchorMode(raw: unknown): SilhouetteAnchorMode {
-  if (raw === 'two-point-floor' || raw === 'single-point' || raw === 'free') return raw;
+  if (
+    raw === 'four-point-floor' ||
+    raw === 'two-point-floor' ||
+    raw === 'single-point' ||
+    raw === 'free'
+  ) {
+    return raw;
+  }
   return 'free';
 }
 
@@ -261,15 +268,22 @@ function normalizeGeometry(raw: SceneObjectGeometry): SceneObjectGeometry | null
             .filter((h): h is readonly Vector3D[] => Array.isArray(h) && h.length >= 3)
             .map((h) => h.map((d: unknown) => normalizeUnitVector(normalizeVector3(d, { x: 0, y: 0, z: -1 }))))
         : [];
+      const anchorPoints =
+        Array.isArray(raw.anchorPoints) && raw.anchorPoints.length >= 4
+          ? raw.anchorPoints
+              .slice(0, 4)
+              .map((p) => normalizeVector3(p, { x: 0, y: 0, z: -150 }))
+          : undefined;
       return {
         kind: 'silhouette',
         anchorMode: normalizeAnchorMode(raw.anchorMode),
         anchorA: raw.anchorA ? normalizeVector3(raw.anchorA, { x: 0, y: 0, z: -100 }) : undefined,
         anchorB: raw.anchorB ? normalizeVector3(raw.anchorB, { x: 0, y: 0, z: -200 }) : undefined,
+        anchorPoints,
         dirs: raw.dirs.map((d) => normalizeUnitVector(normalizeVector3(d, { x: 0, y: 0, z: -1 }))),
         holes,
         distance: clamp(finiteOr(raw.distance, 180), 15, 2500),
-        thickness: clamp(finiteOr(raw.thickness, 0), 0, 400),
+        thickness: clamp(finiteOr(raw.thickness, 0), 0, 1200),
         extrudeMode: normalizeExtrudeMode(raw.extrudeMode),
         lockToPhoto: raw.lockToPhoto !== false,
         yawDeg: clamp(finiteOr(raw.yawDeg, 0), -85, 85),

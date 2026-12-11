@@ -122,4 +122,54 @@ describe('SceneObjectNormalizer', () => {
       expect(list[0].geometry.holes).toHaveLength(1);
     }
   });
+
+  it('preserves four-point-floor silhouette anchorPoints and large thickness up to 1200', () => {
+    const raw: SceneObjectConfig = {
+      id: 'obj-4pt',
+      name: 'Altar Principal',
+      type: 'object',
+      occlude: true,
+      collide: true,
+      clearanceScale: 1,
+      visible: true,
+      locked: false,
+      transform: {
+        position: { x: 0, y: 0, z: 0 },
+        rotation: { yaw: 0, pitch: 0, roll: 0 },
+        scale: { x: 1, y: 1, z: 1 },
+        pivot: 'front',
+      },
+      geometry: {
+        kind: 'silhouette',
+        anchorMode: 'four-point-floor',
+        anchorPoints: [
+          { x: -80, y: -150, z: -120 },
+          { x: 80, y: -150, z: -120 },
+          { x: 80, y: -150, z: -600 },
+          { x: -80, y: -150, z: -600 },
+        ],
+        dirs: [
+          { x: -0.2, y: 0, z: -1 },
+          { x: 0.2, y: 0, z: -1 },
+          { x: 0, y: -0.3, z: -1 },
+        ],
+        holes: [],
+        distance: 120,
+        thickness: 480,
+        extrudeMode: 'back',
+        lockToPhoto: true,
+        yawDeg: 0,
+        pitchDeg: 0,
+      },
+    };
+
+    const list = normalizeOccluderList([raw], -150);
+    expect(list).toHaveLength(1);
+    expect(list[0].geometry.kind).toBe('silhouette');
+    if (list[0].geometry.kind === 'silhouette') {
+      expect(list[0].geometry.anchorMode).toBe('four-point-floor');
+      expect(list[0].geometry.anchorPoints).toHaveLength(4);
+      expect(list[0].geometry.thickness).toBe(480);
+    }
+  });
 });

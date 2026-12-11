@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { TransformControls, type TransformControlsMode } from 'three/addons/controls/TransformControls.js';
 import type { FaceAxis, FaceSign, SceneObjectConfig } from '@domain/entities/OccluderBlock';
 import {
+  computeFourPointBaseMetrics,
   computeSilhouettePlaneFrame,
   projectRayToSilhouettePlane,
 } from '@domain/services/SceneObjectEditorService';
@@ -18,7 +19,8 @@ type CustomHandleKind =
   | 'floor-midpoint'
   | 'silhouette-vertex'
   | 'silhouette-midpoint'
-  | 'silhouette-anchor';
+  | 'silhouette-anchor'
+  | 'silhouette-quad-anchor';
 
 interface CustomHandleData {
   readonly kind: CustomHandleKind;
@@ -28,6 +30,7 @@ interface CustomHandleData {
   readonly edgeIndex?: number;
   readonly holeIndex?: number;
   readonly anchorWhich?: 'A' | 'B';
+  readonly anchorIndex?: number;
 }
 
 interface ActiveCustomDrag {
@@ -102,6 +105,12 @@ export interface SceneObjectGizmoEditorDeps {
   readonly onMoveSilhouetteAnchor: (
     objectIndex: number,
     which: 'A' | 'B',
+    nextPoint: Vector3D,
+    isDragging: boolean,
+  ) => void;
+  readonly onMoveSilhouetteAnchorPoint: (
+    objectIndex: number,
+    pointIndex: number,
     nextPoint: Vector3D,
     isDragging: boolean,
   ) => void;
@@ -449,6 +458,19 @@ export class SceneObjectGizmoEditor {
       return true;
     }
 
+    if (data.kind === 'silhouette-quad-anchor' && typeof data.anchorIndex === 'number') {
+      const hitFloor = this.deps.projectRayToFloor(this.raycaster.ray);
+      if (hitFloor) {
+        this.deps.onMoveSilhouetteAnchorPoint(
+          sel.index,
+          data.anchorIndex,
+          { x: round(hitFloor.x), y: round(hitFloor.y), z: round(hitFloor.z) },
+          true,
+        );
+      }
+      return true;
+    }
+
     if (data.kind === 'silhouette-vertex') {
       const dir = this.deps.projectRayToDirection(this.raycaster.ray);
       if (dir) {
@@ -714,24 +736,52 @@ export class SceneObjectGizmoEditor {
       return;
     }
 
-    // 5. Silhouette: Floor Anchor A/B handles + outline & hole vertices + green edge midpoints
+    // 5. Silhouette: Floor Anchor handles (4-pt base or legacy A/B) + outline & hole vertices + green edge midpoints
     if (geom.kind === 'silhouette') {
       if (geom.lockToPhoto) {
-        if (geom.anchorA) {
-          this.addHandleMesh(
-            this.anchorGeo,
-            this.anchorMatA,
-            new THREE.Vector3(geom.anchorA.x, geom.anchorA.y + 3, geom.anchorA.z),
-            { kind: 'silhouette-anchor', anchorWhich: 'A' },
-          );
-        }
-        if (geom.anchorMode === 'two-point-floor' && geom.anchorB) {
-          this.addHandleMesh(
-            this.anchorGeo,
-            this.anchorMatB,
-            new THREE.Vector3(geom.anchorB.x, geom.anchorB.y + 3, geom.anchorB.z),
-            { kind: 'silhouette-anchor', anchorWhich: 'B' },
-          );
+        if (
+          geom.anchorMode === 'four-point-floor' &&
+          Array.isArray(geom.anchorPoints) &&
+          geom.anchorPoints.length >= 4
+        ) {
+          for (let i = 0; i < 4; i++) {
+            const pt = geom.anchorPoints[i];
+            this.addHandleMesh(
+              this.anchorGeo,
+              i < 2 ? this.anchorMatA : this.anchorMatB,
+              new THREE.Vector3(pt.x, pt.y + 3, pt.z),
+              { kind: 'silhouette-quad-anchor', anchorIndex: i },
+            );
+          }
+
+          const metrics = computeFourPointBaseMetrics(geom.anchorPoints);
+          const loopPts = metrics.orderedPoints.map((p) => new THREE.Vector3(p.x, p.y + 2, p.z));
+          if (loopPts.length >= 3) {
+            loopPts.push(loopPts[0].clone());
+            const quadLine = new THREE.Line(
+              new THREE.BufferGeometry().setFromPoints(loopPts),
+              new THREE.LineBasicMaterial({ color: 0x38bdf8, depthTest: false }),
+            );
+            quadLine.renderOrder = 6;
+            this.handlesGroup.add(quadLine);
+          }
+        } else {
+          if (geom.anchorA) {
+            this.addHandleMesh(
+              this.anchorGeo,
+              this.anchorMatA,
+              new THREE.Vector3(geom.anchorA.x, geom.anchorA.y + 3, geom.anchorA.z),
+              { kind: 'silhouette-anchor', anchorWhich: 'A' },
+            );
+          }
+          if (geom.anchorMode === 'two-point-floor' && geom.anchorB) {
+            this.addHandleMesh(
+              this.anchorGeo,
+              this.anchorMatB,
+              new THREE.Vector3(geom.anchorB.x, geom.anchorB.y + 3, geom.anchorB.z),
+              { kind: 'silhouette-anchor', anchorWhich: 'B' },
+            );
+          }
         }
       }
 

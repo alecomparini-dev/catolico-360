@@ -9,7 +9,7 @@ export type ObjectCreateTool =
   | 'wedge'
   | 'wall'
   | 'prism'
-  | 'silhouette-2pt'
+  | 'silhouette-4pt'
   | 'silhouette-1pt'
   | 'silhouette-free'
   | 'silhouette-hole';

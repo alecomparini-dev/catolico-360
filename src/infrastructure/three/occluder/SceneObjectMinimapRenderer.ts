@@ -33,13 +33,21 @@ export interface SceneObjectMinimapDeps {
     nextZ: number,
     isDragging: boolean,
   ) => void;
+  readonly onMoveSilhouetteAnchorPointXZ?: (
+    index: number,
+    pointIndex: number,
+    nextX: number,
+    nextZ: number,
+    isDragging: boolean,
+  ) => void;
   readonly onDragFinished?: () => void;
 }
 
 interface MinimapDragState {
   readonly pointerId: number;
   readonly objectIndex: number;
-  readonly mode: 'object' | 'anchorA' | 'anchorB';
+  readonly mode: 'object' | 'anchorA' | 'anchorB' | 'anchorQuad';
+  readonly anchorIndex?: number;
   readonly offsetX: number;
   readonly offsetZ: number;
   hasMoved: boolean;
@@ -184,22 +192,32 @@ export class SceneObjectMinimapRenderer {
         ctx.stroke();
       }
 
-      // Draw A/B floor anchors on selected silhouette
+      // Draw floor anchors on selected silhouette (4-pt base or legacy A/B)
       if (isSelected && item.object.geometry.kind === 'silhouette') {
-        const { anchorA, anchorB } = item.object.geometry;
-        if (anchorA) {
-          const aPt = toCanvas(anchorA.x, anchorA.z);
-          ctx.fillStyle = '#facc15';
-          ctx.beginPath();
-          ctx.arc(aPt.x, aPt.y, 4.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        if (anchorB) {
-          const bPt = toCanvas(anchorB.x, anchorB.z);
-          ctx.fillStyle = '#fb923c';
-          ctx.beginPath();
-          ctx.arc(bPt.x, bPt.y, 4.5, 0, Math.PI * 2);
-          ctx.fill();
+        const { anchorMode, anchorPoints, anchorA, anchorB } = item.object.geometry;
+        if (anchorMode === 'four-point-floor' && Array.isArray(anchorPoints) && anchorPoints.length >= 4) {
+          anchorPoints.slice(0, 4).forEach((pt, idx) => {
+            const cPt = toCanvas(pt.x, pt.z);
+            ctx.fillStyle = idx < 2 ? '#facc15' : '#fb923c';
+            ctx.beginPath();
+            ctx.arc(cPt.x, cPt.y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        } else {
+          if (anchorA) {
+            const aPt = toCanvas(anchorA.x, anchorA.z);
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.arc(aPt.x, aPt.y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (anchorB) {
+            const bPt = toCanvas(anchorB.x, anchorB.z);
+            ctx.fillStyle = '#fb923c';
+            ctx.beginPath();
+            ctx.arc(bPt.x, bPt.y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
     }
@@ -262,18 +280,28 @@ export class SceneObjectMinimapRenderer {
       const data = this.deps.getRenderData();
       const pickRadius = this.worldRange * 0.08;
 
-      // 1. Check anchor A/B on currently selected silhouette first
+      // 1. Check floor anchors (4-pt base or A/B) on currently selected silhouette first
       if (data.selectedIndex >= 0) {
         const selItem = data.objects.find((o) => o.index === data.selectedIndex);
         if (selItem && selItem.object.geometry.kind === 'silhouette' && !selItem.object.locked) {
-          const { anchorA, anchorB } = selItem.object.geometry;
-          if (anchorA && Math.hypot(worldPt.x - anchorA.x, worldPt.z - anchorA.z) <= pickRadius) {
-            this.startDrag(event, selItem.index, 'anchorA', 0, 0);
-            return;
-          }
-          if (anchorB && Math.hypot(worldPt.x - anchorB.x, worldPt.z - anchorB.z) <= pickRadius) {
-            this.startDrag(event, selItem.index, 'anchorB', 0, 0);
-            return;
+          const { anchorMode, anchorPoints, anchorA, anchorB } = selItem.object.geometry;
+          if (anchorMode === 'four-point-floor' && Array.isArray(anchorPoints) && anchorPoints.length >= 4) {
+            for (let i = 0; i < 4; i++) {
+              const pt = anchorPoints[i];
+              if (Math.hypot(worldPt.x - pt.x, worldPt.z - pt.z) <= pickRadius) {
+                this.startDrag(event, selItem.index, 'anchorQuad', 0, 0, i);
+                return;
+              }
+            }
+          } else {
+            if (anchorA && Math.hypot(worldPt.x - anchorA.x, worldPt.z - anchorA.z) <= pickRadius) {
+              this.startDrag(event, selItem.index, 'anchorA', 0, 0);
+              return;
+            }
+            if (anchorB && Math.hypot(worldPt.x - anchorB.x, worldPt.z - anchorB.z) <= pickRadius) {
+              this.startDrag(event, selItem.index, 'anchorB', 0, 0);
+              return;
+            }
           }
         }
       }
@@ -318,7 +346,15 @@ export class SceneObjectMinimapRenderer {
       const worldPt = this.canvasToWorld(event);
       this.dragState.hasMoved = true;
 
-      if (this.dragState.mode === 'anchorA') {
+      if (this.dragState.mode === 'anchorQuad' && typeof this.dragState.anchorIndex === 'number') {
+        this.deps.onMoveSilhouetteAnchorPointXZ?.(
+          this.dragState.objectIndex,
+          this.dragState.anchorIndex,
+          worldPt.x,
+          worldPt.z,
+          true,
+        );
+      } else if (this.dragState.mode === 'anchorA') {
         this.deps.onMoveSilhouetteAnchorXZ?.(
           this.dragState.objectIndex,
           'A',
@@ -372,11 +408,13 @@ export class SceneObjectMinimapRenderer {
     mode: MinimapDragState['mode'],
     offsetX: number,
     offsetZ: number,
+    anchorIndex?: number,
   ): void {
     this.dragState = {
       pointerId: event.pointerId,
       objectIndex,
       mode,
+      anchorIndex,
       offsetX,
       offsetZ,
       hasMoved: false,
