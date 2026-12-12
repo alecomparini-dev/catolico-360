@@ -8,6 +8,7 @@ import {
   createPrimitiveObject,
   createPrismObject,
   createSilhouetteObject,
+  createVelarioSceneObject,
   createWallObject,
   type PrimitiveKind,
 } from '@domain/services/SceneObjectEditorService';
@@ -19,6 +20,12 @@ export type CreateSceneObjectInput =
       readonly mode: 'primitive';
       readonly objects: readonly SceneObjectConfig[];
       readonly kind: PrimitiveKind;
+      readonly floorPoint: Vector3D;
+      readonly name?: string;
+    }
+  | {
+      readonly mode: 'velario';
+      readonly objects: readonly SceneObjectConfig[];
       readonly floorPoint: Vector3D;
       readonly name?: string;
     }
@@ -63,6 +70,8 @@ export class CreateSceneObjectUseCase {
 
     if (input.mode === 'primitive') {
       created = createPrimitiveObject(input.objects, input.kind, input.floorPoint, input.name);
+    } else if (input.mode === 'velario') {
+      created = createVelarioSceneObject(input.objects, input.floorPoint, input.name);
     } else if (input.mode === 'wall') {
       created = createWallObject(input.objects, input.floorPoints, {
         height: input.height,

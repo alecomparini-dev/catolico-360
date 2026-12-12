@@ -5,6 +5,10 @@ import { ReplacePanoramaUseCase } from '@application/use-cases/studio/ReplacePan
 import { SaveEnvironmentUseCase } from '@application/use-cases/studio/SaveEnvironmentUseCase';
 import { SetInitialCameraViewUseCase } from '@application/use-cases/studio/SetInitialCameraViewUseCase';
 import { SwitchEnvironmentUseCase } from '@application/use-cases/studio/SwitchEnvironmentUseCase';
+import { AdvanceVotiveCandlesTimeUseCase } from '@application/use-cases/velario/AdvanceVotiveCandlesTimeUseCase';
+import { LightVotiveCandleUseCase } from '@application/use-cases/velario/LightVotiveCandleUseCase';
+import { ResetVotiveStandUseCase } from '@application/use-cases/velario/ResetVotiveStandUseCase';
+import { SetVotiveSimulationSpeedUseCase } from '@application/use-cases/velario/SetVotiveSimulationSpeedUseCase';
 import type { EnvironmentConfig } from '@domain/entities/Environment';
 import type { TourConfig } from '@domain/entities/TourGraph';
 import type { IEnvironmentWriter } from '@domain/repositories/IEnvironmentRepository';
@@ -25,14 +29,17 @@ import {
   HttpTourRepository,
 } from '@infrastructure/repositories/HttpTourRepository';
 import { HttpTourWriter } from '@infrastructure/repositories/HttpTourWriter';
+import { LocalStorageVotiveStandRepository } from '@infrastructure/repositories/LocalStorageVotiveStandRepository';
 import { LegacySceneEngineAdapter } from '@infrastructure/three/legacy/LegacySceneEngineAdapter';
 import { StudioEnvironmentController } from '@presentation/controllers/StudioEnvironmentController';
 import { StudioWorkspaceController } from '@presentation/controllers/StudioWorkspaceController';
+import { VelarioInteractionController } from '@presentation/controllers/VelarioInteractionController';
 import { AppShellView } from '@presentation/views/AppShellView';
 import { StudioEnvironmentView } from '@presentation/views/StudioEnvironmentView';
 import { StudioLightingPanelView } from '@presentation/views/StudioLightingPanelView';
 import { StudioObjectsPanelView } from '@presentation/views/StudioObjectsPanelView';
 import { StudioWorkspaceView } from '@presentation/views/StudioWorkspaceView';
+import { VelarioInteractionView } from '@presentation/views/VelarioInteractionView';
 
 export async function bootstrapApp(explicitMode?: AppModeType): Promise<void> {
   const resolveSessionConfig = new ResolveAppSessionConfigUseCase();
@@ -66,11 +73,23 @@ export async function bootstrapApp(explicitMode?: AppModeType): Promise<void> {
     console.error('[Católico 360] Falha ao carregar ambiente:', environmentResult.error.message);
   }
 
-  const sceneRuntime = new LegacySceneEngineAdapter();
+  const votiveStandRepository = new LocalStorageVotiveStandRepository();
+  const sceneRuntime = new LegacySceneEngineAdapter(votiveStandRepository);
   sceneRuntime.start(
     sessionConfig,
     environmentResult.ok ? environmentResult.value : undefined,
   );
+
+  const velarioInteractionView = new VelarioInteractionView(document);
+  const velarioInteractionController = new VelarioInteractionController({
+    view: velarioInteractionView,
+    sceneRuntime,
+    lightCandleUseCase: new LightVotiveCandleUseCase(votiveStandRepository),
+    advanceTimeUseCase: new AdvanceVotiveCandlesTimeUseCase(votiveStandRepository),
+    setSimulationSpeedUseCase: new SetVotiveSimulationSpeedUseCase(votiveStandRepository),
+    resetStandUseCase: new ResetVotiveStandUseCase(votiveStandRepository),
+  });
+  velarioInteractionController.init();
 
   if (sessionConfig.isStudio) {
     const objectsPort = sceneRuntime.getObjectsPort();
@@ -86,6 +105,7 @@ export async function bootstrapApp(explicitMode?: AppModeType): Promise<void> {
       interactionPort: sceneRuntime,
       initialSection: 'floor',
       onSectionChange: (sectionId) => {
+        velarioInteractionController.close();
         if (!objectsPanelView) return;
         if (sectionId === 'interactions' && interactionsPort) {
           objectsPanelView.bindInteractive(interactionsPort);

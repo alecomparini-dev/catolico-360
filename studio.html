@@ -142,7 +142,8 @@
 					<section class="studio-section-panel" data-studio-section-panel="objects interactions" hidden>
 						<p id="occluder-status" class="panel-status panel-status-soft">Escolha uma ferramenta abaixo para criar objetos 3D ou recortar silhuetas da foto.</p>
 
-						<div class="panel-group">
+						<!-- Ferramentas de Formas Genéricas & Silhuetas -->
+						<div id="obj-standard-create-group" class="panel-group">
 							<h3 id="obj-create-title" class="section-title">Criar Objeto 3D</h3>
 							<div class="obj-tool-grid" role="group" aria-label="Formas 3D">
 								<button class="panel-btn obj-tool-btn" type="button" data-obj-create-tool="box" title="1 clique no chão: caixa, pilastra quadrada, mesa, altar">Caixa</button>
@@ -246,7 +247,11 @@
 										<label for="inter-kind-input">
 											<span>Tipo de Interação</span>
 										</label>
-										<input id="inter-kind-input" class="studio-input" type="text" placeholder="ex: generic, tv, controle, gaveta">
+										<input id="inter-kind-input" class="studio-input" type="text" list="inter-kind-presets" placeholder="ex: velario-digital, generic, altar">
+										<datalist id="inter-kind-presets">
+											<option value="velario-digital"></option>
+											<option value="generic"></option>
+										</datalist>
 									</div>
 								</div>
 
@@ -452,6 +457,26 @@
 								</label>
 							</div>
 						</div>
+
+						<!-- Seção colapsada de Objetos Customizados 3D (exibida no final do menu Interações) -->
+						<details id="custom-objects-library-group" class="panel-group custom-lib-accordion" hidden>
+							<summary class="custom-lib-summary">
+								<span class="custom-lib-summary-left">
+									<span class="section-title" style="margin:0;">Objetos Customizados 3D</span>
+									<span id="custom-lib-count-badge" class="custom-lib-badge" title="Total de objetos customizados no catálogo">1</span>
+								</span>
+								<svg class="custom-lib-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<polyline points="6 9 12 15 18 9"/>
+								</svg>
+							</summary>
+							<div class="custom-lib-body">
+								<div class="custom-lib-search-row">
+									<input id="custom-lib-search-input" class="studio-input" type="search" placeholder="Buscar objeto 3D (ex: velário, altar...)" aria-label="Buscar objeto 3D customizado">
+								</div>
+								<div id="custom-lib-cards" class="custom-lib-cards" role="list" aria-label="Catálogo de objetos 3D customizados"></div>
+								<p class="panel-hint">Escolha um modelo acima e clique no <strong>chão</strong> para posicionar. Depois use Mover (W), Girar (E) e Escalar (S).</p>
+							</div>
+						</details>
 					</section>
 
 					<!-- SEÇÃO: REFLEXOS 3D -->

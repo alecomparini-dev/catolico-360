@@ -646,11 +646,11 @@
       "label": "Ponto Inicial",
       "avatar": {
         "position": {
-          "x": 142.314,
+          "x": -13.558,
           "y": -150,
-          "z": 21.045
+          "z": -154.081
         },
-        "yawDeg": -309.74
+        "yawDeg": -114.02
       },
       "camera": {
         "yawDeg": -9.67,

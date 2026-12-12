@@ -5,6 +5,14 @@ export const DEFAULT_INTERACTION_APPROACH_RADIUS = 90;
 export const MIN_INTERACTION_APPROACH_RADIUS = 25;
 export const MAX_INTERACTION_APPROACH_RADIUS = 400;
 export const DEFAULT_INTERACTION_KIND = 'generic';
+export const INTERACTION_KIND_VELARIO_DIGITAL = 'velario-digital';
+
+export const DEFAULT_VELARIO_BOX_DIMENSIONS = {
+  width: 88,
+  height: 122,
+  depth: 56,
+  approachRadius: 95,
+} as const;
 
 /**
  * A generic interactive 3D object positioned in the environment.
