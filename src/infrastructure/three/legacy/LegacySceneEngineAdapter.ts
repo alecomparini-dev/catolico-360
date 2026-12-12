@@ -2,20 +2,39 @@ import type { AppSessionConfigDTO } from '@application/dtos/AppSessionConfigDTO'
 import type { IStudioInteractiveObjectsPort } from '@application/dtos/StudioInteractiveObjectsDTO';
 import type { IStudioLightingPort } from '@application/dtos/StudioLightingDTO';
 import type { IStudioObjectsPort } from '@application/dtos/StudioObjectsDTO';
+import type { IVotiveStandRuntimePort } from '@application/dtos/VotiveStandDTO';
 import type { IStudioScenePort } from '@application/ports/ISceneRuntimePort';
+import type { IVotiveStandRepositoryPort } from '@application/ports/IVotiveStandRepositoryPort';
 import type { EnvironmentConfig, PanoramaConfig } from '@domain/entities/Environment';
+import type { InteractiveObjectArrivalEvent } from '@domain/entities/InteractiveObject';
 import type { SpawnCameraOrientation } from '@domain/value-objects/SpawnPoint';
 import type { StudioInteractionMode } from '@domain/value-objects/StudioWorkspace';
 import { startLegacyScene, type LegacySceneHandle } from './legacySceneEngine.js';
 
 export class LegacySceneEngineAdapter implements IStudioScenePort {
   private handle: LegacySceneHandle | null = null;
+  private readonly arrivalListeners = new Set<(event: InteractiveObjectArrivalEvent) => void>();
+
+  constructor(private readonly votiveStandRepository?: IVotiveStandRepositoryPort) {}
 
   start(config: AppSessionConfigDTO, environment?: EnvironmentConfig): void {
     this.handle = startLegacyScene({
       visualization: config.visualization,
       environment,
+      votiveStandRepository: this.votiveStandRepository,
+      onInteractionArrive: (event) => {
+        for (const listener of this.arrivalListeners) {
+          listener(event);
+        }
+      },
     });
+  }
+
+  onInteractionArrive(listener: (event: InteractiveObjectArrivalEvent) => void): () => void {
+    this.arrivalListeners.add(listener);
+    return () => {
+      this.arrivalListeners.delete(listener);
+    };
   }
 
   loadEnvironment(environment: EnvironmentConfig, cacheBuster?: number): void {
@@ -54,5 +73,9 @@ export class LegacySceneEngineAdapter implements IStudioScenePort {
 
   getLightingPort(): IStudioLightingPort | null {
     return this.handle?.getLightingPort() ?? null;
+  }
+
+  getVotiveStandPort(): IVotiveStandRuntimePort | null {
+    return this.handle?.getVotiveStandPort() ?? null;
   }
 }

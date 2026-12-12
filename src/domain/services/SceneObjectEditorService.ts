@@ -1,3 +1,4 @@
+import { DEFAULT_VELARIO_BOX_DIMENSIONS } from '@domain/entities/InteractiveObject';
 import type {
   BoxObjectGeometry,
   CylinderObjectGeometry,
@@ -465,6 +466,43 @@ export function createPrimitiveObject(
       pivot: 'bottom',
     },
     geometry,
+  };
+}
+
+export function createVelarioSceneObject(
+  objects: readonly SceneObjectConfig[],
+  floorPoint: Vector3D,
+  name?: string,
+): SceneObjectConfig {
+  const id = generateNextObjectId(objects);
+  const velarioCount = objects.filter((o) => o.name.toLowerCase().includes('velário')).length + 1;
+  const label =
+    name?.trim() || (velarioCount === 1 ? 'Velário Digital' : `Velário Digital ${velarioCount}`);
+
+  const yawRad = Math.atan2(floorPoint.x, floorPoint.z);
+  const yawDeg = round(yawRad / DEG_TO_RAD, 1);
+
+  return {
+    id,
+    name: label,
+    type: 'object',
+    occlude: false,
+    collide: true,
+    clearanceScale: 1,
+    visible: true,
+    locked: false,
+    transform: {
+      position: { x: round(floorPoint.x), y: round(floorPoint.y), z: round(floorPoint.z) },
+      rotation: { yaw: yawDeg, pitch: 0, roll: 0 },
+      scale: { x: 1, y: 1, z: 1 },
+      pivot: 'bottom',
+    },
+    geometry: {
+      kind: 'box',
+      width: DEFAULT_VELARIO_BOX_DIMENSIONS.width,
+      height: DEFAULT_VELARIO_BOX_DIMENSIONS.height,
+      depth: DEFAULT_VELARIO_BOX_DIMENSIONS.depth,
+    },
   };
 }
 

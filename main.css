@@ -1032,4 +1032,625 @@ body[data-app-mode="viewer"] #control-panel {
 		width: 104px;
 		height: 104px;
 	}
+
+	.velario-card {
+		left: 10px;
+		right: 10px;
+		top: auto;
+		bottom: 10px;
+		width: auto;
+		max-height: 68vh;
+	}
+}
+
+/* ==========================================================================
+   Biblioteca de Objetos 3D Customizados (Studio) & Modal do Velário Digital
+   ========================================================================== */
+.custom-lib-accordion {
+	padding: 0;
+	overflow: hidden;
+}
+
+.custom-lib-summary {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	padding: 4px 2px;
+	cursor: pointer;
+	list-style: none;
+	user-select: none;
+	border-radius: 6px;
+}
+
+.custom-lib-summary::-webkit-details-marker {
+	display: none;
+}
+
+.custom-lib-summary:hover {
+	background: rgba(255, 255, 255, 0.04);
+}
+
+.custom-lib-summary-left {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	flex: 1;
+}
+
+.custom-lib-summary-left .section-title {
+	white-space: nowrap;
+}
+
+.custom-lib-chevron {
+	width: 15px;
+	height: 15px;
+	flex: 0 0 auto;
+	color: #cbd5e1;
+	transition: transform 0.18s ease;
+}
+
+.custom-lib-accordion[open] .custom-lib-chevron {
+	transform: rotate(180deg);
+}
+
+.custom-lib-body {
+	padding: 8px 0 4px;
+}
+
+.custom-lib-badge {
+	flex: 0 0 auto;
+	white-space: nowrap;
+	padding: 2px 7px;
+	border-radius: 999px;
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1.3;
+	color: #fde68a;
+	background: rgba(217, 119, 6, 0.22);
+	border: 1px solid rgba(251, 191, 36, 0.42);
+}
+
+.custom-lib-search-row {
+	margin-bottom: 8px;
+}
+
+.custom-lib-search-row .studio-input {
+	width: 100%;
+	box-sizing: border-box;
+}
+
+.custom-lib-cards {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	margin-bottom: 8px;
+	max-height: 260px;
+	overflow-y: auto;
+	padding-right: 2px;
+}
+
+.custom-lib-card {
+	width: 100%;
+	text-align: left;
+	padding: 9px 10px;
+	border-radius: 9px;
+	border: 1px solid rgba(212, 171, 79, 0.36);
+	background: linear-gradient(145deg, rgba(42, 28, 18, 0.72), rgba(15, 23, 42, 0.76));
+	color: #f8fafc;
+	cursor: pointer;
+	transition: border-color 0.14s ease, transform 0.12s ease, background 0.14s ease;
+}
+
+.custom-lib-card:hover {
+	border-color: rgba(252, 211, 77, 0.78);
+	transform: translateY(-1px);
+}
+
+.custom-lib-card.is-active {
+	border-color: #fde68a;
+	background: linear-gradient(145deg, rgba(180, 83, 9, 0.56), rgba(120, 53, 15, 0.68));
+	box-shadow: 0 0 14px rgba(245, 158, 11, 0.28);
+}
+
+.custom-lib-card-top {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.custom-lib-icon {
+	width: 30px;
+	height: 30px;
+	border-radius: 7px;
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 16px;
+	background: rgba(245, 158, 11, 0.16);
+	border: 1px solid rgba(251, 191, 36, 0.35);
+}
+
+.custom-lib-meta {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.custom-lib-name {
+	font-size: 12.5px;
+	color: #fef3c7;
+	line-height: 1.2;
+}
+
+.custom-lib-tags {
+	font-size: 10.5px;
+	color: #cbd5e1;
+}
+
+.custom-lib-action-pill {
+	flex: 0 0 auto;
+	padding: 3px 7px;
+	border-radius: 999px;
+	font-size: 10px;
+	font-weight: 700;
+	color: #fef3c7;
+	background: rgba(217, 119, 6, 0.34);
+	border: 1px solid rgba(251, 191, 36, 0.52);
+}
+
+.custom-lib-card.is-active .custom-lib-action-pill {
+	background: #f59e0b;
+	color: #111827;
+	border-color: #fef3c7;
+}
+
+.custom-lib-desc {
+	margin: 6px 0 0;
+	font-size: 11px;
+	line-height: 1.38;
+	color: #d6d3d1;
+}
+
+.velario-card {
+	position: fixed;
+	left: 16px;
+	top: 16px;
+	z-index: 25;
+	width: 364px;
+	max-height: calc(100vh - 32px);
+	display: flex;
+	flex-direction: column;
+	border-radius: 14px;
+	overflow: hidden;
+	color: #f8fafc;
+	background: linear-gradient(180deg, rgba(20, 16, 14, 0.94), rgba(12, 14, 20, 0.95));
+	border: 1px solid rgba(212, 171, 79, 0.48);
+	box-shadow: 0 18px 44px rgba(0, 0, 0, 0.62), 0 0 24px rgba(245, 158, 11, 0.12);
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
+	font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.velario-card[hidden] {
+	display: none !important;
+}
+
+.velario-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 11px 14px;
+	background: linear-gradient(90deg, rgba(78, 42, 22, 0.72), rgba(36, 24, 16, 0.72));
+	border-bottom: 1px solid rgba(212, 171, 79, 0.35);
+}
+
+.velario-header-title-wrap {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.velario-cross-badge {
+	width: 30px;
+	height: 30px;
+	border-radius: 8px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 17px;
+	color: #fde68a;
+	background: rgba(212, 171, 79, 0.18);
+	border: 1px solid rgba(212, 171, 79, 0.45);
+}
+
+.velario-title {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 700;
+	letter-spacing: 0.2px;
+	color: #fef3c7;
+}
+
+.velario-subtitle {
+	display: block;
+	font-size: 11.5px;
+	color: #d6c7b2;
+}
+
+.velario-close-btn {
+	width: 28px;
+	height: 28px;
+	border-radius: 7px;
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	background: rgba(255, 255, 255, 0.06);
+	color: #e2e8f0;
+	cursor: pointer;
+	font-size: 13px;
+}
+
+.velario-close-btn:hover {
+	background: rgba(255, 255, 255, 0.16);
+}
+
+.velario-body {
+	padding: 12px 13px;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.velario-section-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	font-size: 11.5px;
+	color: #e2d6c5;
+	margin-bottom: 6px;
+}
+
+.velario-legend {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 10.5px;
+	color: #cbd5e1;
+}
+
+.v-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	display: inline-block;
+}
+
+.v-dot-lit {
+	background: #fb923c;
+	box-shadow: 0 0 5px #f97316;
+}
+
+.v-dot-mine {
+	background: #fde047;
+	box-shadow: 0 0 6px #facc15;
+}
+
+.v-dot-free {
+	background: rgba(148, 163, 184, 0.45);
+}
+
+.velario-grid {
+	display: grid;
+	grid-template-columns: repeat(8, minmax(0, 1fr));
+	gap: 5px;
+	padding: 8px;
+	border-radius: 10px;
+	background: rgba(9, 11, 16, 0.72);
+	border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.velario-slot-btn {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: space-between;
+	gap: 3px;
+	padding: 5px 2px 4px;
+	height: 52px;
+	border-radius: 7px;
+	border: 1px solid rgba(148, 163, 184, 0.22);
+	background: rgba(30, 41, 59, 0.42);
+	color: #cbd5e1;
+	cursor: pointer;
+	transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.velario-slot-btn:hover {
+	transform: translateY(-1px);
+	border-color: rgba(251, 191, 36, 0.6);
+}
+
+.velario-slot-btn.is-lit {
+	background: linear-gradient(180deg, rgba(245, 158, 11, 0.24), rgba(120, 53, 15, 0.34));
+	border-color: rgba(251, 146, 60, 0.55);
+	color: #ffedd5;
+}
+
+.velario-slot-btn.is-mine {
+	border-color: rgba(250, 204, 21, 0.9);
+	box-shadow: 0 0 8px rgba(250, 204, 21, 0.28);
+}
+
+.velario-slot-btn.is-expired {
+	background: rgba(15, 23, 42, 0.35);
+	border-style: dashed;
+	color: #94a3b8;
+}
+
+.velario-slot-btn.is-selected {
+	outline: 2px solid #facc15;
+	outline-offset: 1px;
+}
+
+.v-slot-flame {
+	width: 7px;
+	height: 9px;
+	border-radius: 50% 50% 45% 45%;
+	background: rgba(148, 163, 184, 0.28);
+}
+
+.velario-slot-btn.is-lit .v-slot-flame {
+	background: radial-gradient(circle at 50% 60%, #fffbeb 15%, #fbbf24 55%, #ea580c 100%);
+	box-shadow: 0 0 8px #f59e0b;
+}
+
+.v-slot-wax-track {
+	width: 8px;
+	height: 18px;
+	border-radius: 3px;
+	background: rgba(15, 23, 42, 0.75);
+	display: flex;
+	align-items: flex-end;
+	overflow: hidden;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.v-slot-wax-fill {
+	display: block;
+	width: 100%;
+	height: 100%;
+	background: linear-gradient(180deg, #fef3c7, #d6bfa0);
+	transition: height 0.22s linear;
+}
+
+.velario-slot-btn.is-lit .v-slot-wax-fill {
+	background: linear-gradient(180deg, #fde68a, #f59e0b);
+}
+
+.v-slot-time {
+	font-size: 9px;
+	line-height: 1;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.velario-slot-detail {
+	padding: 9px 10px;
+	border-radius: 9px;
+	background: rgba(30, 26, 22, 0.72);
+	border: 1px solid rgba(212, 171, 79, 0.26);
+	font-size: 11.5px;
+}
+
+.v-detail-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	margin-bottom: 4px;
+	color: #fef3c7;
+}
+
+.v-detail-badge {
+	padding: 2px 7px;
+	border-radius: 999px;
+	font-size: 10.5px;
+	font-weight: 600;
+	background: rgba(245, 158, 11, 0.22);
+	color: #fde68a;
+	border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.v-detail-badge.is-free {
+	background: rgba(16, 185, 129, 0.18);
+	color: #a7f3d0;
+	border-color: rgba(52, 211, 153, 0.38);
+}
+
+.v-detail-intention {
+	margin: 4px 0 6px;
+	font-style: italic;
+	color: #f1e4d1;
+	font-size: 12px;
+}
+
+.v-detail-progress-bar {
+	height: 6px;
+	border-radius: 999px;
+	background: rgba(15, 23, 42, 0.8);
+	overflow: hidden;
+	margin-bottom: 4px;
+}
+
+.v-detail-progress-fill {
+	height: 100%;
+	background: linear-gradient(90deg, #ea580c, #fbbf24);
+	transition: width 0.25s linear;
+}
+
+.v-detail-sub {
+	display: block;
+	font-size: 10.5px;
+	color: #cbd5e1;
+}
+
+.velario-form-box {
+	padding: 10px;
+	border-radius: 10px;
+	background: rgba(255, 255, 255, 0.03);
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+}
+
+.velario-label {
+	display: block;
+	font-size: 11px;
+	font-weight: 600;
+	color: #d6c7b2;
+}
+
+.velario-duration-row {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 5px;
+}
+
+.velario-pill-btn {
+	padding: 6px 4px;
+	border-radius: 7px;
+	border: 1px solid rgba(212, 171, 79, 0.32);
+	background: rgba(24, 24, 30, 0.7);
+	color: #e2e8f0;
+	font-size: 11.5px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.velario-pill-btn.is-active {
+	background: linear-gradient(135deg, #d97706, #b45309);
+	border-color: #fde68a;
+	color: #ffffff;
+}
+
+.velario-inputs-row {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.velario-input {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 6px 8px;
+	border-radius: 7px;
+	border: 1px solid rgba(148, 163, 184, 0.28);
+	background: rgba(15, 23, 42, 0.72);
+	color: #f8fafc;
+	font-size: 12px;
+}
+
+.velario-input:focus {
+	outline: none;
+	border-color: #fbbf24;
+}
+
+.velario-light-btn {
+	width: 100%;
+	padding: 9px 12px;
+	border-radius: 8px;
+	border: 1px solid #fcd34d;
+	background: linear-gradient(135deg, #f59e0b, #b45309);
+	color: #ffffff;
+	font-size: 12.5px;
+	font-weight: 700;
+	cursor: pointer;
+	box-shadow: 0 4px 14px rgba(245, 158, 11, 0.28);
+}
+
+.velario-light-btn:hover:not(:disabled) {
+	filter: brightness(1.08);
+}
+
+.velario-light-btn:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.velario-feedback {
+	margin: 2px 0 0;
+	padding: 5px 8px;
+	border-radius: 6px;
+	font-size: 11px;
+	background: rgba(16, 185, 129, 0.16);
+	border: 1px solid rgba(52, 211, 153, 0.38);
+	color: #d1fae5;
+}
+
+.velario-feedback[data-kind="error"] {
+	background: rgba(239, 68, 68, 0.18);
+	border-color: rgba(248, 113, 113, 0.45);
+	color: #fecaca;
+}
+
+.velario-sim-box {
+	border-radius: 9px;
+	background: rgba(15, 23, 42, 0.55);
+	border: 1px solid rgba(125, 211, 252, 0.24);
+	padding: 7px 9px;
+}
+
+.velario-sim-summary {
+	font-size: 11.5px;
+	font-weight: 600;
+	color: #bae6fd;
+	cursor: pointer;
+	user-select: none;
+}
+
+.velario-sim-content {
+	margin-top: 8px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.velario-chip-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.velario-chip-btn {
+	flex: 1 1 auto;
+	padding: 4px 7px;
+	border-radius: 6px;
+	border: 1px solid rgba(148, 163, 184, 0.28);
+	background: rgba(30, 41, 59, 0.68);
+	color: #e2e8f0;
+	font-size: 10.5px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.velario-chip-btn:hover {
+	border-color: rgba(125, 211, 252, 0.65);
+}
+
+.velario-chip-btn.is-active {
+	background: rgba(14, 116, 144, 0.62);
+	border-color: #7dd3fc;
+	color: #ffffff;
+}
+
+.velario-reset-row {
+	margin-top: 2px;
+	padding-top: 6px;
+	border-top: 1px solid rgba(255, 255, 255, 0.08);
 }

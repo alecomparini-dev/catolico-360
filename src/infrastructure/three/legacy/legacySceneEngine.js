@@ -7,6 +7,8 @@ import { ReflectionVertexEditor } from '../mirror/ReflectionVertexEditor';
 import { SceneObjectRuntimeManager } from '../occluder/SceneObjectRuntimeManager';
 import { InteractiveObjectRuntimeManager } from '../interaction/InteractiveObjectRuntimeManager';
 import { SceneLightingManager } from '../lighting/SceneLightingManager';
+import { VelarioRuntimeManager } from '../velario/VelarioRuntimeManager';
+import { LocalStorageVotiveStandRepository } from '@infrastructure/repositories/LocalStorageVotiveStandRepository';
 import {
 	buildReflectionShapeGeometry,
 	computeReflectionPlaneProjection,
@@ -314,6 +316,7 @@ export function startLegacyScene( options = {} ) {
 			// Estado dos blocos 3D de oclusão (objetos à frente do avatar)
 			let sceneObjectManager = null;
 			let interactiveObjectManager = null;
+			let velarioManager = null;
 			let pendingInteractionTarget = null;
 			let targetArrivalFaceYaw = null;
 			let lightingManager = null;
@@ -604,6 +607,11 @@ export function startLegacyScene( options = {} ) {
 				// Interactive Objects
 				pendingInteractionTarget = null;
 				targetArrivalFaceYaw = null;
+				if ( velarioManager && env && typeof env.id === 'string' ) {
+
+					velarioManager.setEnvironmentId( env.id );
+
+				}
 				if ( interactiveObjectManager ) {
 
 					interactiveObjectManager.setShowSubtleHighlight( env.showInteractionHighlights !== false );
@@ -2265,7 +2273,30 @@ export function startLegacyScene( options = {} ) {
 				};
 
 				sceneObjectManager = new SceneObjectRuntimeManager( sharedObjectDeps );
-				interactiveObjectManager = new InteractiveObjectRuntimeManager( sharedObjectDeps );
+				interactiveObjectManager = new InteractiveObjectRuntimeManager( {
+					...sharedObjectDeps,
+					onInteractionArrive: options.onInteractionArrive,
+				} );
+
+				const votiveRepo = options.votiveStandRepository || new LocalStorageVotiveStandRepository();
+				velarioManager = new VelarioRuntimeManager( {
+					scene,
+					repository: votiveRepo,
+				} );
+				if ( options.environment && typeof options.environment.id === 'string' ) {
+
+					velarioManager.setEnvironmentId( options.environment.id );
+
+				}
+				interactiveObjectManager.subscribe( ( snap ) => {
+
+					if ( velarioManager ) {
+
+						velarioManager.syncFromInteractiveObjects( snap.objects );
+
+					}
+
+				} );
 
 				if ( visualization.showStudioMenu ) {
 
@@ -3579,9 +3610,10 @@ export function startLegacyScene( options = {} ) {
 
 					if ( floorPolygons.length === 0 || ! floorNavMesh ) return;
 
-					// 1. Check if the user clicked an Interactive Object first
+					// 1. Check if the user clicked an Interactive Object (or individual 3D Velário candle) first
 					if ( interactiveObjectManager ) {
 
+						const pickedCandle = velarioManager ? velarioManager.pickCandleIn3D( raycaster ) : null;
 						const pickedInteraction = interactiveObjectManager.pickInteractiveObject( raycaster );
 						if ( pickedInteraction ) {
 
@@ -3627,6 +3659,11 @@ export function startLegacyScene( options = {} ) {
 										y: avatarRoot.position.y,
 										z: avatarRoot.position.z,
 									} );
+									if ( velarioManager && pickedCandle && pickedCandle.standId === pickedInteraction.config.id ) {
+
+										velarioManager.emitCandlePickedIn3D( pickedCandle );
+
+									}
 									return;
 
 								}
@@ -3652,7 +3689,13 @@ export function startLegacyScene( options = {} ) {
 								if ( path && path.length > 0 ) {
 
 									targetArrivalFaceYaw = null;
-									pendingInteractionTarget = { picked: pickedInteraction, faceYawRad };
+									pendingInteractionTarget = {
+										picked: pickedInteraction,
+										faceYawRad,
+										pickedCandle: pickedCandle && pickedCandle.standId === pickedInteraction.config.id
+											? pickedCandle
+											: null,
+									};
 									walkPath = path.map( ( p ) => {
 
 										const v = new THREE.Vector3( p.x, p.y, p.z );
@@ -4749,9 +4792,10 @@ export function startLegacyScene( options = {} ) {
 
 						const hoverCoord = getNormalizedCoords( event );
 						raycaster.setFromCamera( hoverCoord, camera );
+						const hoveredCandle = velarioManager ? velarioManager.setHoveredCandleFromRay( raycaster ) : false;
 						const hoveredObj = interactiveObjectManager.pickInteractiveObject( raycaster );
 						interactiveObjectManager.setHoveredObjectId( hoveredObj ? hoveredObj.config.id : null );
-						renderer.domElement.style.cursor = hoveredObj ? 'pointer' : '';
+						renderer.domElement.style.cursor = ( hoveredObj || hoveredCandle ) ? 'pointer' : '';
 
 					}
 
@@ -5191,6 +5235,11 @@ export function startLegacyScene( options = {} ) {
 								} );
 
 							}
+							if ( velarioManager && arrivedInteraction.pickedCandle ) {
+
+								velarioManager.emitCandlePickedIn3D( arrivedInteraction.pickedCandle );
+
+							}
 
 						}
 
@@ -5605,6 +5654,11 @@ export function startLegacyScene( options = {} ) {
 					interactiveObjectManager.updateRuntimeVisuals( avatarPos2D, delta, interactionMode === 'walk' );
 
 				}
+				if ( velarioManager ) {
+
+					velarioManager.update( delta );
+
+				}
 				renderer.render( scene, camera );
 
 			}
@@ -5668,6 +5722,11 @@ export function startLegacyScene( options = {} ) {
 				getLightingPort() {
 
 					return lightingManager;
+
+				},
+				getVotiveStandPort() {
+
+					return velarioManager;
 
 				},
 			};

@@ -1,5 +1,6 @@
 import type { SceneObjectConfig } from '@domain/entities/OccluderBlock';
 import type { SceneObjectPatch } from '@domain/services/SceneObjectEditorService';
+import type { CustomObjectToolId } from '@domain/value-objects/CustomObjectCatalog';
 
 export type ObjectCreateTool =
   | 'select'
@@ -7,6 +8,7 @@ export type ObjectCreateTool =
   | 'cylinder'
   | 'sphere'
   | 'wedge'
+  | CustomObjectToolId
   | 'wall'
   | 'prism'
   | 'silhouette-4pt'

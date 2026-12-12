@@ -15,6 +15,11 @@ import type {
   SceneObjectKind,
   SilhouetteExtrudeMode,
 } from '@domain/entities/OccluderBlock';
+import {
+  CUSTOM_3D_OBJECT_CATALOG,
+  filterCustomObjectCatalog,
+  findCustomObjectCatalogEntryByKind,
+} from '@domain/value-objects/CustomObjectCatalog';
 
 const KIND_LABELS: Record<SceneObjectKind, string> = {
   box: 'Caixa',
@@ -33,7 +38,12 @@ function formatObjectOption(obj: SceneObjectConfig): string {
   if (!obj.occlude) flags.push('Sem oclusão');
   if (!obj.collide) flags.push('Sem colisão');
   const suffix = flags.length > 0 ? ` [${flags.join(', ')}]` : '';
-  return `${obj.name} (${KIND_LABELS[obj.geometry.kind]})${suffix}`;
+  const interKind = (obj as Partial<InteractiveObjectConfig>).interactionKind;
+  const catalogEntry = findCustomObjectCatalogEntryByKind(interKind);
+  const kindLabel = catalogEntry
+    ? `${catalogEntry.icon} ${catalogEntry.shortName}`
+    : KIND_LABELS[obj.geometry.kind];
+  return `${obj.name} (${kindLabel})${suffix}`;
 }
 
 function setInputValueIfIdle(input: HTMLInputElement | null, value: string): void {
@@ -50,6 +60,7 @@ export class StudioObjectsPanelView {
   private latestSnapshot: StudioObjectsSnapshot | StudioInteractiveObjectsSnapshot | null = null;
   private activePort: IStudioObjectsPort | null = null;
   private activeInteractivePort: IStudioInteractiveObjectsPort | null = null;
+  private customSearchQuery = '';
   private domBound = false;
 
   constructor(doc: Document = document) {
@@ -128,6 +139,14 @@ export class StudioObjectsPanelView {
         port.setCreateTool(cur === tool ? 'select' : tool);
       });
     }
+
+    // 1B. Custom 3D Objects catalog search input
+    $<HTMLInputElement>('custom-lib-search-input')?.addEventListener('input', (e) => {
+      this.customSearchQuery = (e.target as HTMLInputElement).value;
+      if (this.latestSnapshot) {
+        this.renderCustomCatalog(this.latestSnapshot.createTool);
+      }
+    });
 
     // Pending drawing controls
     $<HTMLButtonElement>('obj-undo-point-btn')?.addEventListener('click', () =>
@@ -392,10 +411,18 @@ export class StudioObjectsPanelView {
     const $ = <T extends HTMLElement>(id: string): T | null =>
       this.doc.getElementById(id) as T | null;
 
-    // Context-aware section titles
+    // Show searchable Custom 3D Objects library inside the Interações panel
+    const customLibGroup = $('custom-objects-library-group');
+    if (customLibGroup) {
+      customLibGroup.hidden = !isInteractive;
+    }
+    if (isInteractive) {
+      this.renderCustomCatalog(snap.createTool);
+    }
+
     const createTitleEl = $('obj-create-title');
     if (createTitleEl) {
-      createTitleEl.textContent = isInteractive ? 'Criar Objeto de Interação' : 'Criar Objeto 3D';
+      createTitleEl.textContent = isInteractive ? 'Criar Zona de Interação' : 'Criar Objeto 3D';
     }
     const selectedTitleEl = $('obj-selected-title');
     if (selectedTitleEl) {
@@ -677,5 +704,55 @@ export class StudioObjectsPanelView {
     if (prevOpVal) prevOpVal.textContent = `${Math.round(snap.previewOpacity * 100)}%`;
     const enCheck = $<HTMLInputElement>('toggle-occluder-enabled');
     if (enCheck) enCheck.checked = snap.occludersEnabled;
+  }
+
+  private renderCustomCatalog(activeCreateTool: ObjectCreateTool): void {
+    const cardsContainer = this.doc.getElementById('custom-lib-cards');
+    const countBadge = this.doc.getElementById('custom-lib-count-badge');
+    if (!cardsContainer) return;
+
+    const total = CUSTOM_3D_OBJECT_CATALOG.length;
+    if (countBadge) {
+      countBadge.textContent = String(total);
+    }
+
+    const filtered = filterCustomObjectCatalog(this.customSearchQuery);
+    cardsContainer.innerHTML = '';
+
+    if (filtered.length === 0) {
+      const empty = this.doc.createElement('p');
+      empty.className = 'panel-hint';
+      empty.textContent = 'Nenhum objeto 3D encontrado para esta busca.';
+      cardsContainer.appendChild(empty);
+      return;
+    }
+
+    for (const entry of filtered) {
+      const isActive = activeCreateTool === entry.createTool;
+      const cardBtn = this.doc.createElement('button');
+      cardBtn.type = 'button';
+      cardBtn.className = `custom-lib-card${isActive ? ' is-active' : ''}`;
+      cardBtn.setAttribute('role', 'listitem');
+      cardBtn.setAttribute('aria-pressed', String(isActive));
+      cardBtn.innerHTML = `
+        <div class="custom-lib-card-top">
+          <span class="custom-lib-icon" aria-hidden="true">${entry.icon}</span>
+          <div class="custom-lib-meta">
+            <strong class="custom-lib-name">${entry.name}</strong>
+            <span class="custom-lib-tags">${entry.categoryLabel} • ${entry.dimensionsCm.width}×${entry.dimensionsCm.height}×${entry.dimensionsCm.depth} cm</span>
+          </div>
+          <span class="custom-lib-action-pill">${isActive ? 'Clique no chão' : '+ Inserir'}</span>
+        </div>
+        <p class="custom-lib-desc">${entry.description}</p>
+      `;
+
+      cardBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const cur = this.latestSnapshot?.createTool;
+        this.activePort?.setCreateTool(cur === entry.createTool ? 'select' : entry.createTool);
+      });
+
+      cardsContainer.appendChild(cardBtn);
+    }
   }
 }

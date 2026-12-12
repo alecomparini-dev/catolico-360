@@ -104,6 +104,11 @@ export interface SceneObjectRuntimeManagerDeps {
   readonly projectRayToDirection: (ray: THREE.Ray) => THREE.Vector3 | null;
   readonly estimateSilhouetteDistance: (dirs: readonly THREE.Vector3[]) => number;
   readonly onOrbitControlsEnabledChange: (enabled: boolean) => void;
+  readonly hasCustom3DVisual?: (objectId: string) => boolean;
+  readonly onObjectCreatedWithTool?: (
+    createdObject: SceneObjectConfig,
+    tool: ObjectCreateTool,
+  ) => void;
   readonly onStateChange?: (snapshot: StudioObjectsSnapshot) => void;
 }
 
@@ -765,6 +770,7 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
     if (PRIMITIVE_TOOLS.has(this.createTool)) {
       const hitFloor = this.deps.projectRayToFloor(this.raycaster.ray);
       if (!hitFloor) return true;
+      const usedTool = this.createTool;
       const res = this.createUseCase.execute({
         mode: 'primitive',
         objects: this.getConfigs(),
@@ -772,6 +778,24 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
         floorPoint: { x: hitFloor.x, y: hitFloor.y, z: hitFloor.z },
       });
       if (res.ok) {
+        this.deps.onObjectCreatedWithTool?.(res.value.createdObject, usedTool);
+        this.applyObjectsList(res.value.objects, res.value.createdIndex, true);
+        this.setCreateTool('select');
+      }
+      return true;
+    }
+
+    // 2B. One-click 3D Catholic Velário Digital on the floor
+    if (this.createTool === 'velario-digital') {
+      const hitFloor = this.deps.projectRayToFloor(this.raycaster.ray);
+      if (!hitFloor) return true;
+      const res = this.createUseCase.execute({
+        mode: 'velario',
+        objects: this.getConfigs(),
+        floorPoint: { x: hitFloor.x, y: hitFloor.y, z: hitFloor.z },
+      });
+      if (res.ok) {
+        this.deps.onObjectCreatedWithTool?.(res.value.createdObject, 'velario-digital');
         this.applyObjectsList(res.value.objects, res.value.createdIndex, true);
         this.setCreateTool('select');
       }
@@ -1144,22 +1168,30 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
       const mat = entry.mesh.material as THREE.MeshBasicMaterial;
       const wireMat = entry.wireframe.material as THREE.LineBasicMaterial;
 
-      const meshVisible = this.occludersEnabled && cfg.visible && (showCalibration || cfg.occlude);
+      const hasCustom3D = Boolean(this.deps.hasCustom3DVisual?.(cfg.id));
+      const meshVisible = hasCustom3D
+        ? this.occludersEnabled && cfg.visible && showCalibration
+        : this.occludersEnabled && cfg.visible && (showCalibration || cfg.occlude);
       entry.mesh.visible = meshVisible;
-      entry.wireframe.visible = this.occludersEnabled && cfg.visible && showCalibration;
+      entry.wireframe.visible =
+        this.occludersEnabled && cfg.visible && showCalibration && (!hasCustom3D || isSelected);
 
       const theme = this.deps.visualTheme ?? DEFAULT_VISUAL_THEME;
       if (showCalibration) {
-        mat.colorWrite = true;
+        mat.colorWrite = !hasCustom3D || isSelected;
         mat.transparent = true;
-        mat.opacity = isSelected
-          ? Math.min(0.85, this.previewOpacity + 0.14)
-          : Math.max(0.12, this.previewOpacity - 0.12);
-        mat.depthWrite = cfg.occlude;
+        mat.opacity = hasCustom3D
+          ? isSelected
+            ? 0.07
+            : 0
+          : isSelected
+            ? Math.min(0.85, this.previewOpacity + 0.14)
+            : Math.max(0.12, this.previewOpacity - 0.12);
+        mat.depthWrite = hasCustom3D ? false : cfg.occlude;
         mat.color.setHex(
           cfg.locked
             ? 0x64748b
-            : !cfg.occlude
+            : !cfg.occlude && !hasCustom3D
               ? 0x38bdf8
               : isSelected
                 ? theme.selectedColor
@@ -1172,7 +1204,7 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
         mat.colorWrite = false;
         mat.transparent = false;
         mat.opacity = 1;
-        mat.depthWrite = cfg.occlude;
+        mat.depthWrite = hasCustom3D ? false : cfg.occlude;
         entry.mesh.renderOrder = 0;
       }
       mat.needsUpdate = true;
@@ -1418,6 +1450,8 @@ export class SceneObjectRuntimeManager implements IStudioObjectsPort {
         return 'Clique no CHÃO onde deseja posicionar a Esfera / Bola.';
       case 'wedge':
         return 'Clique no CHÃO onde deseja posicionar a Rampa / Cunha.';
+      case 'velario-digital':
+        return 'Clique no CHÃO onde deseja posicionar o Velário Digital Católico 3D.';
       case 'wall':
         return this.pendingFloorPoints.length === 0
           ? 'Parede A→B: clique no início (perto) e no fim (fundo) no CHÃO.'

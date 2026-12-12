@@ -49,3 +49,9 @@ export class PanoramaProcessingError extends DomainError {
     super('PANORAMA_PROCESSING_ERROR', message);
   }
 }
+
+export class InvalidVotiveCandleError extends DomainError {
+  constructor(message: string) {
+    super('INVALID_VOTIVE_CANDLE', message);
+  }
+}

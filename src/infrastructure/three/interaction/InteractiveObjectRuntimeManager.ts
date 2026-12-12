@@ -13,6 +13,8 @@ import { EvaluateInteractiveProximityUseCase } from '@application/use-cases/inte
 import { ResolveInteractionApproachUseCase } from '@application/use-cases/interaction/ResolveInteractionApproachUseCase';
 import {
   createDefaultInteractiveMetadata,
+  DEFAULT_VELARIO_BOX_DIMENSIONS,
+  INTERACTION_KIND_VELARIO_DIGITAL,
   type InteractiveObjectArrivalEvent,
   type InteractiveObjectConfig,
   type InteractiveObjectMetadata,
@@ -109,6 +111,17 @@ export class InteractiveObjectRuntimeManager implements IStudioInteractiveObject
     this.objectManager = new SceneObjectRuntimeManager({
       ...deps,
       visualTheme: INTERACTIVE_VISUAL_THEME,
+      hasCustom3DVisual: (objectId) =>
+        this.getMetadataForId(objectId).interactionKind === INTERACTION_KIND_VELARIO_DIGITAL,
+      onObjectCreatedWithTool: (createdObj, tool) => {
+        if (tool === 'velario-digital') {
+          this.metadataById.set(createdObj.id, {
+            interactionKind: INTERACTION_KIND_VELARIO_DIGITAL,
+            approachRadius: DEFAULT_VELARIO_BOX_DIMENSIONS.approachRadius,
+            enabled: true,
+          });
+        }
+      },
       onStateChange: () => {
         this.syncMetadataWithObjects();
         this.rebuildRuntimeOutlines();
@@ -359,10 +372,12 @@ export class InteractiveObjectRuntimeManager implements IStudioInteractiveObject
         const effective = entry.currentIntensity * (isNear || isArrived ? pulse : 1);
         const accentHex = isHovered ? OUTLINE_COLOR_HOVER : OUTLINE_COLOR_PROXIMITY;
 
-        entry.lineMaterial.opacity = Math.min(0.95, effective * 0.92);
-        entry.lineMaterial.color.setHex(accentHex);
+        const isVelario =
+          this.getMetadataForId(entry.id).interactionKind === INTERACTION_KIND_VELARIO_DIGITAL;
+        entry.lineMaterial.opacity = Math.min(isVelario ? 0.45 : 0.95, effective * (isVelario ? 0.42 : 0.92));
+        entry.lineMaterial.color.setHex(isVelario ? 0xfde68a : accentHex);
 
-        entry.fillMaterial.opacity = Math.min(0.22, effective * 0.16);
+        entry.fillMaterial.opacity = isVelario ? 0 : Math.min(0.22, effective * 0.16);
         entry.fillMaterial.color.setHex(accentHex);
       }
     }
@@ -472,8 +487,7 @@ export class InteractiveObjectRuntimeManager implements IStudioInteractiveObject
     if (hasBasePatch) {
       this.objectManager.updateSelectedObject(patch, recordHistory);
     } else if (hasMetaChange) {
-      this.updateStudioRadiusRing();
-      this.emitState();
+      this.objectManager.updateSelectedObject({}, false);
     }
   }
 
@@ -547,8 +561,7 @@ export class InteractiveObjectRuntimeManager implements IStudioInteractiveObject
       const created = after.objects[after.selectedIndex];
       if (created && created.id !== source?.id) {
         this.metadataById.set(created.id, { ...sourceMeta });
-        this.updateStudioRadiusRing();
-        this.emitState();
+        this.objectManager.updateSelectedObject({}, false);
       }
     }
   }
