@@ -3,8 +3,10 @@ import type { NavObstacle2D } from '@domain/entities/NavMesh';
 import {
   computeDistanceToFootprint2D,
   computeFacingYawRad,
+  computeInteractionExitThreshold,
   computeInteractiveProximityIntensity,
   findInteractiveObjectsInProximity,
+  hasAvatarLeftInteractionZone,
   isAvatarWithinProximity,
   resolveInteractionApproachDestination,
 } from '@domain/services/InteractiveObjectApproachService';
@@ -191,5 +193,37 @@ describe('InteractiveObjectApproachService', () => {
     expect(computeFacingYawRad({ x: 0, z: 0 }, { x: 0, z: 100 })).toBeCloseTo(0, 5);
     expect(computeFacingYawRad({ x: 0, z: 0 }, { x: 100, z: 0 })).toBeCloseTo(Math.PI / 2, 5);
     expect(computeFacingYawRad({ x: 0, z: 0 }, { x: -100, z: 0 })).toBeCloseTo(-Math.PI / 2, 5);
+  });
+
+  it('computes exit threshold and detects when avatar leaves the interaction zone', () => {
+    const footprint = createBoxFootprint(0, 0, 20, 10);
+    const center = { x: 0, z: 0 };
+
+    // Normal arrival at 95cm from edge (approachRadius = 95, leaveMargin = 25 => exitThreshold = 120)
+    const threshold = computeInteractionExitThreshold({
+      approachRadius: 95,
+      arrivalPoint: { x: 0, z: 105 },
+      targetFootprint: footprint,
+      targetCenter: center,
+    });
+    expect(threshold).toBeCloseTo(120, 3);
+
+    // Still inside exit threshold
+    expect(hasAvatarLeftInteractionZone({ x: 0, z: 110 }, footprint, center, threshold)).toBe(false);
+    expect(hasAvatarLeftInteractionZone({ x: 0, z: 130 }, footprint, center, threshold)).toBe(false);
+
+    // Moved past 120cm from edge (z = 10 + 125 = 135)
+    expect(hasAvatarLeftInteractionZone({ x: 0, z: 135 }, footprint, center, threshold)).toBe(true);
+
+    // Fallback arrival slightly beyond approachRadius (e.g. 130cm from edge) preserves buffer
+    const fallbackThreshold = computeInteractionExitThreshold({
+      approachRadius: 95,
+      arrivalPoint: { x: 0, z: 140 },
+      targetFootprint: footprint,
+      targetCenter: center,
+    });
+    expect(fallbackThreshold).toBeCloseTo(155, 3);
+    expect(hasAvatarLeftInteractionZone({ x: 0, z: 145 }, footprint, center, fallbackThreshold)).toBe(false);
+    expect(hasAvatarLeftInteractionZone({ x: 0, z: 170 }, footprint, center, fallbackThreshold)).toBe(true);
   });
 });

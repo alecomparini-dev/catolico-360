@@ -4,7 +4,10 @@ import type { IStudioLightingPort } from '@application/dtos/StudioLightingDTO';
 import type { IStudioObjectsPort } from '@application/dtos/StudioObjectsDTO';
 import type { IVotiveStandRuntimePort } from '@application/dtos/VotiveStandDTO';
 import type { EnvironmentConfig, PanoramaConfig } from '@domain/entities/Environment';
-import type { InteractiveObjectArrivalEvent } from '@domain/entities/InteractiveObject';
+import type {
+  InteractiveObjectArrivalEvent,
+  InteractiveObjectLeaveEvent,
+} from '@domain/entities/InteractiveObject';
 import type { SpawnCameraOrientation } from '@domain/value-objects/SpawnPoint';
 import type { StudioInteractionMode } from '@domain/value-objects/StudioWorkspace';
 
@@ -12,6 +15,7 @@ export interface ISceneRuntimePort {
   start(config: AppSessionConfigDTO, environment?: EnvironmentConfig): void;
   getVotiveStandPort?(): IVotiveStandRuntimePort | null;
   onInteractionArrive?(listener: (event: InteractiveObjectArrivalEvent) => void): () => void;
+  onInteractionLeave?(listener: (event: InteractiveObjectLeaveEvent) => void): () => void;
 }
 
 /**

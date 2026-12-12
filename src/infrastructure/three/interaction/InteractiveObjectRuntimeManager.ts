@@ -9,6 +9,7 @@ import type {
   ObjectEditToolMode,
   StudioObjectsSnapshot,
 } from '@application/dtos/StudioObjectsDTO';
+import { EvaluateInteractionLeaveUseCase } from '@application/use-cases/interaction/EvaluateInteractionLeaveUseCase';
 import { EvaluateInteractiveProximityUseCase } from '@application/use-cases/interaction/EvaluateInteractiveProximityUseCase';
 import { ResolveInteractionApproachUseCase } from '@application/use-cases/interaction/ResolveInteractionApproachUseCase';
 import {
@@ -17,6 +18,7 @@ import {
   INTERACTION_KIND_VELARIO_DIGITAL,
   type InteractiveObjectArrivalEvent,
   type InteractiveObjectConfig,
+  type InteractiveObjectLeaveEvent,
   type InteractiveObjectMetadata,
 } from '@domain/entities/InteractiveObject';
 import type { NavMesh, NavObstacle2D } from '@domain/entities/NavMesh';
@@ -52,6 +54,14 @@ export interface InteractiveObjectRuntimeManagerDeps
   extends Omit<SceneObjectRuntimeManagerDeps, 'visualTheme' | 'onStateChange'> {
   readonly onStateChange?: (snapshot: StudioInteractiveObjectsSnapshot) => void;
   readonly onInteractionArrive?: (event: InteractiveObjectArrivalEvent) => void;
+  readonly onInteractionLeave?: (event: InteractiveObjectLeaveEvent) => void;
+}
+
+interface ActiveArrivedInteraction {
+  readonly objectId: string;
+  readonly objectName: string;
+  readonly interactionKind: string;
+  readonly exitThreshold: number;
 }
 
 interface OutlineEntry {
@@ -82,6 +92,7 @@ export class InteractiveObjectRuntimeManager implements IStudioInteractiveObject
   private readonly metadataById = new Map<string, InteractiveObjectMetadata>();
   private readonly resolveApproachUseCase = new ResolveInteractionApproachUseCase();
   private readonly evaluateProximityUseCase = new EvaluateInteractiveProximityUseCase();
+  private readonly evaluateLeaveUseCase = new EvaluateInteractionLeaveUseCase();
 
   private readonly outlineGroup = new THREE.Group();
   private readonly radiusRingGroup = new THREE.Group();
@@ -93,6 +104,7 @@ export class InteractiveObjectRuntimeManager implements IStudioInteractiveObject
   private hoveredObjectId: string | null = null;
   private activeTargetObjectId: string | null = null;
   private arrivedObjectId: string | null = null;
+  private activeArrivedInteraction: ActiveArrivedInteraction | null = null;
   private proximityIntensityById = new Map<string, number>();
   private pulseElapsed = 0;
   private showSubtleHighlight = true;
@@ -152,6 +164,7 @@ export class InteractiveObjectRuntimeManager implements IStudioInteractiveObject
   }
 
   loadFromConfigs(rawItems: readonly InteractiveObjectConfig[] | null | undefined): number {
+    this.emitLeaveIfActive();
     this.metadataById.clear();
     this.hoveredObjectId = null;
     this.activeTargetObjectId = null;
@@ -278,7 +291,25 @@ export class InteractiveObjectRuntimeManager implements IStudioInteractiveObject
   }
 
   emitArrivalEvent(picked: PickedInteractiveObject, approachPoint: Vector3D): void {
+    if (this.activeArrivedInteraction && this.activeArrivedInteraction.objectId !== picked.config.id) {
+      this.emitLeaveIfActive();
+    }
+
+    const exitThreshold = this.evaluateLeaveUseCase.computeExitThreshold({
+      approachRadius: picked.config.approachRadius,
+      arrivalPoint: { x: approachPoint.x, z: approachPoint.z },
+      targetFootprint: picked.footprint,
+      targetCenter: { x: picked.center.x, z: picked.center.z },
+    });
+
     this.arrivedObjectId = picked.config.id;
+    this.activeArrivedInteraction = {
+      objectId: picked.config.id,
+      objectName: picked.config.name,
+      interactionKind: picked.config.interactionKind,
+      exitThreshold,
+    };
+
     const event: InteractiveObjectArrivalEvent = {
       objectId: picked.config.id,
       objectName: picked.config.name,
@@ -298,6 +329,63 @@ export class InteractiveObjectRuntimeManager implements IStudioInteractiveObject
     }
   }
 
+  private checkActiveInteractionLeave(avatarPos: Vector2D | null, isWalkMode: boolean): void {
+    if (!this.activeArrivedInteraction) return;
+
+    if (!isWalkMode || this.active || !avatarPos) {
+      this.emitLeaveIfActive();
+      return;
+    }
+
+    const info = this.cachedGeoInfos.find((item) => item.id === this.activeArrivedInteraction?.objectId);
+    if (!info) {
+      this.emitLeaveIfActive();
+      return;
+    }
+
+    const meta = this.getMetadataForId(info.id);
+    if (!meta.enabled || !info.config.visible) {
+      this.emitLeaveIfActive();
+      return;
+    }
+
+    const hasLeft = this.evaluateLeaveUseCase.hasLeftZone({
+      avatarPos,
+      targetFootprint: info.footprint,
+      targetCenter: { x: info.center.x, z: info.center.z },
+      exitThreshold: this.activeArrivedInteraction.exitThreshold,
+    });
+    if (hasLeft) {
+      this.emitLeaveIfActive();
+    }
+  }
+
+  private emitLeaveIfActive(): void {
+    const leaving = this.activeArrivedInteraction;
+    if (!leaving) return;
+
+    this.activeArrivedInteraction = null;
+    if (this.arrivedObjectId === leaving.objectId) {
+      this.arrivedObjectId = null;
+    }
+
+    const event: InteractiveObjectLeaveEvent = {
+      objectId: leaving.objectId,
+      objectName: leaving.objectName,
+      interactionKind: leaving.interactionKind,
+    };
+
+    this.deps.onInteractionLeave?.(event);
+
+    if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent<InteractiveObjectLeaveEvent>('catolico360:interaction-leave', {
+          detail: event,
+        }),
+      );
+    }
+  }
+
   /**
    * Called each animation frame to update subtle proximity & hover outlines
    * in Viewer / Walk-Test mode, and keep Studio helpers in sync.
@@ -308,6 +396,7 @@ export class InteractiveObjectRuntimeManager implements IStudioInteractiveObject
     isWalkMode: boolean,
   ): void {
     this.objectManager.onFrameUpdate();
+    this.checkActiveInteractionLeave(avatarPos, isWalkMode);
 
     const showRuntimeOutlines = isWalkMode && !this.active && this.showSubtleHighlight;
     this.outlineGroup.visible = showRuntimeOutlines;

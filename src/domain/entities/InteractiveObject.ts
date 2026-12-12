@@ -46,6 +46,16 @@ export interface InteractiveObjectArrivalEvent {
   readonly objectCenter: Vector3D;
 }
 
+/**
+ * Generic domain event emitted when the avatar moves away from an active
+ * interactive object's approach zone so its interaction menu can close.
+ */
+export interface InteractiveObjectLeaveEvent {
+  readonly objectId: string;
+  readonly objectName: string;
+  readonly interactionKind: string;
+}
+
 export function createDefaultInteractiveMetadata(): InteractiveObjectMetadata {
   return {
     interactionKind: DEFAULT_INTERACTION_KIND,
