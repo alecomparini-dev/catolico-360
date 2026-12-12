@@ -55,6 +55,7 @@ const RADIAL_SEARCH_MULTIPLIERS = [1.0, 1.2, 1.45, 0.85, 1.75, 2.15, 2.6] as con
 
 const DEFAULT_IN_RANGE_TOLERANCE = 18;
 const DEFAULT_PROXIMITY_MARGIN = 12;
+export const DEFAULT_INTERACTION_LEAVE_MARGIN = 25;
 export const DEFAULT_PROXIMITY_DISCOVERY_BUFFER = 80;
 
 /**
@@ -117,6 +118,44 @@ export function isAvatarWithinProximity(
 ): boolean {
   const { distance } = computeDistanceToFootprint2D(avatarPos, footprint, center);
   return distance <= approachRadius + margin;
+}
+
+export interface ComputeExitThresholdParams {
+  readonly approachRadius: number;
+  readonly arrivalPoint: Vector2D;
+  readonly targetFootprint: readonly Vector2D[];
+  readonly targetCenter: Vector2D;
+  readonly leaveMargin?: number;
+}
+
+/**
+ * Computes the exit distance threshold for an arrived interaction.
+ * Accounts for fallback approach points that may sit slightly beyond `approachRadius`,
+ * plus a hysteresis buffer so standing near the edge does not immediately close the menu.
+ */
+export function computeInteractionExitThreshold(params: ComputeExitThresholdParams): number {
+  const {
+    approachRadius,
+    arrivalPoint,
+    targetFootprint,
+    targetCenter,
+    leaveMargin = DEFAULT_INTERACTION_LEAVE_MARGIN,
+  } = params;
+  const { distance } = computeDistanceToFootprint2D(arrivalPoint, targetFootprint, targetCenter);
+  return Math.max(approachRadius, distance) + Math.max(0, leaveMargin);
+}
+
+/**
+ * Checks whether the avatar has moved outside the active interaction's exit threshold.
+ */
+export function hasAvatarLeftInteractionZone(
+  avatarPos: Vector2D,
+  targetFootprint: readonly Vector2D[],
+  targetCenter: Vector2D,
+  exitThreshold: number,
+): boolean {
+  const { distance } = computeDistanceToFootprint2D(avatarPos, targetFootprint, targetCenter);
+  return distance > exitThreshold;
 }
 
 /**

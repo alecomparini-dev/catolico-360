@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { EvaluateInteractionLeaveUseCase } from '@application/use-cases/interaction/EvaluateInteractionLeaveUseCase';
 import { EvaluateInteractiveProximityUseCase } from '@application/use-cases/interaction/EvaluateInteractiveProximityUseCase';
 import { ResolveInteractionApproachUseCase } from '@application/use-cases/interaction/ResolveInteractionApproachUseCase';
 import { buildNavMeshFromGeometryData } from '@domain/services/NavMeshBuilder';
@@ -63,5 +64,41 @@ describe('Interaction Use Cases', () => {
     });
 
     expect(nearby).toEqual(['tv']);
+  });
+
+  it('EvaluateInteractionLeaveUseCase detects when avatar leaves active interaction zone', () => {
+    const useCase = new EvaluateInteractionLeaveUseCase();
+    const footprint = [
+      { x: -20, z: -10 },
+      { x: 20, z: -10 },
+      { x: 20, z: 10 },
+      { x: -20, z: 10 },
+    ];
+    const center = { x: 0, z: 0 };
+
+    const exitThreshold = useCase.computeExitThreshold({
+      approachRadius: 95,
+      arrivalPoint: { x: 0, z: 105 },
+      targetFootprint: footprint,
+      targetCenter: center,
+    });
+
+    expect(
+      useCase.hasLeftZone({
+        avatarPos: { x: 0, z: 115 },
+        targetFootprint: footprint,
+        targetCenter: center,
+        exitThreshold,
+      }),
+    ).toBe(false);
+
+    expect(
+      useCase.hasLeftZone({
+        avatarPos: { x: 0, z: 150 },
+        targetFootprint: footprint,
+        targetCenter: center,
+        exitThreshold,
+      }),
+    ).toBe(true);
   });
 });

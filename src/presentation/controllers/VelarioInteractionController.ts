@@ -22,6 +22,7 @@ export class VelarioInteractionController {
   private unsubscribeSnapshots: (() => void) | null = null;
   private unsubscribe3DPicks: (() => void) | null = null;
   private unsubscribeArrival: (() => void) | null = null;
+  private unsubscribeLeave: (() => void) | null = null;
 
   constructor(private readonly deps: VelarioInteractionControllerDeps) {}
 
@@ -30,10 +31,7 @@ export class VelarioInteractionController {
 
     this.deps.view.bind({
       onClose: () => {
-        const prevStand = this.activeStandId;
-        this.activeStandId = null;
-        this.deps.view.close();
-        this.getVotivePort()?.setHighlightedCandleSlot(prevStand, null);
+        this.close();
       },
       onSelectSlot: (slotIndex) => {
         if (!this.activeStandId) return;
@@ -71,6 +69,17 @@ export class VelarioInteractionController {
       });
     }
 
+    if (this.deps.sceneRuntime.onInteractionLeave) {
+      this.unsubscribeLeave = this.deps.sceneRuntime.onInteractionLeave((event) => {
+        if (event.interactionKind !== INTERACTION_KIND_VELARIO_DIGITAL) {
+          return;
+        }
+        if (this.activeStandId === event.objectId) {
+          this.close();
+        }
+      });
+    }
+
     if (runtimePort) {
       this.attachRuntimePortListeners(runtimePort);
     }
@@ -87,6 +96,7 @@ export class VelarioInteractionController {
     this.unsubscribeSnapshots?.();
     this.unsubscribe3DPicks?.();
     this.unsubscribeArrival?.();
+    this.unsubscribeLeave?.();
   }
 
   private getVotivePort(): IVotiveStandRuntimePort | null {

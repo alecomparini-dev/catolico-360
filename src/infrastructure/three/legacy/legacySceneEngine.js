@@ -2276,6 +2276,7 @@ export function startLegacyScene( options = {} ) {
 				interactiveObjectManager = new InteractiveObjectRuntimeManager( {
 					...sharedObjectDeps,
 					onInteractionArrive: options.onInteractionArrive,
+					onInteractionLeave: options.onInteractionLeave,
 				} );
 
 				const votiveRepo = options.votiveStandRepository || new LocalStorageVotiveStandRepository();

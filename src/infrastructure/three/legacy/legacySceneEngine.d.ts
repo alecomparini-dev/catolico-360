@@ -4,7 +4,10 @@ import type { IStudioObjectsPort } from '@application/dtos/StudioObjectsDTO';
 import type { IVotiveStandRuntimePort } from '@application/dtos/VotiveStandDTO';
 import type { IVotiveStandRepositoryPort } from '@application/ports/IVotiveStandRepositoryPort';
 import type { EnvironmentConfig, PanoramaConfig } from '@domain/entities/Environment';
-import type { InteractiveObjectArrivalEvent } from '@domain/entities/InteractiveObject';
+import type {
+  InteractiveObjectArrivalEvent,
+  InteractiveObjectLeaveEvent,
+} from '@domain/entities/InteractiveObject';
 import type { VisualizationPolicy } from '@domain/value-objects/AppMode';
 import type { SpawnCameraOrientation } from '@domain/value-objects/SpawnPoint';
 import type { StudioInteractionMode } from '@domain/value-objects/StudioWorkspace';
@@ -14,6 +17,7 @@ export interface LegacySceneOptions {
   readonly environment?: EnvironmentConfig;
   readonly votiveStandRepository?: IVotiveStandRepositoryPort;
   readonly onInteractionArrive?: (event: InteractiveObjectArrivalEvent) => void;
+  readonly onInteractionLeave?: (event: InteractiveObjectLeaveEvent) => void;
 }
 
 export interface LegacySceneHandle {
